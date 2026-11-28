@@ -39,7 +39,7 @@ neoForge {
 
 tasks.register('printBuildInfo') {
     doLast {
-        println "Building ${mod_name} ${mod_version} for Minecraft ${minecraft_version} / NeoForge ${neo_version}"
+        println "Building ${project.mod_name} ${project.mod_version} for Minecraft ${project.minecraft_version} / NeoForge ${project.neo_version}"
     }
 }
 
