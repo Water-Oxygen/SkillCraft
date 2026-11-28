@@ -37,9 +37,16 @@ neoForge {
     }
 }
 
+def buildInfo = [
+    modName: providers.gradleProperty('mod_name'),
+    modVersion: providers.gradleProperty('mod_version'),
+    minecraftVersion: providers.gradleProperty('minecraft_version'),
+    neoVersion: providers.gradleProperty('neo_version')
+]
+
 tasks.register('printBuildInfo') {
     doLast {
-        println "Building ${project.mod_name} ${project.mod_version} for Minecraft ${project.minecraft_version} / NeoForge ${project.neo_version}"
+        println "Building ${buildInfo.modName.get()} ${buildInfo.modVersion.get()} for Minecraft ${buildInfo.minecraftVersion.get()} / NeoForge ${buildInfo.neoVersion.get()}"
     }
 }
 
