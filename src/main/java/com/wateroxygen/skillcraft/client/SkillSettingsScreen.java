@@ -25,7 +25,7 @@ public final class SkillSettingsScreen extends Screen {
             final String id = skill.id();
             addRenderableWidget(Button.builder(
                 Component.literal("Toggle: " + id),
-                button -> PacketDistributor.sendToServer(new SkillActionPayload("toggle:" + id))
+                button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("toggle:" + id))
             ).bounds(left, top + row * 25, buttonWidth, 20).build());
             row++;
         }
