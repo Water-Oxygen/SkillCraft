@@ -1,0 +1,175 @@
+package com.wateroxygen.skillcraft.skill;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Server-authoritative ability execution. The owning player data is keyed by
+ * UUID so reconnects and dimension changes do not create duplicate state.
+ */
+public final class SkillRuntime {
+    private static final Map<UUID, PlayerSkillData> DATA = new HashMap<>();
+    private static final Map<UUID, TimedState> TIMED = new HashMap<>();
+
+    private SkillRuntime() {}
+
+    private static PlayerSkillData data(ServerPlayer player) {
+        return DATA.computeIfAbsent(player.getUUID(), ignored -> new PlayerSkillData());
+    }
+
+    private static TimedState timed(ServerPlayer player) {
+        return TIMED.computeIfAbsent(player.getUUID(), ignored -> new TimedState());
+    }
+
+    public static boolean isEnabled(ServerPlayer player, SkillType skill) {
+        return data(player).isEnabled(skill);
+    }
+
+    public static void setEnabled(ServerPlayer player, SkillType skill, boolean enabled) {
+        data(player).setEnabled(skill, enabled);
+        if (!enabled && skill == SkillType.INVISIBILITY) {
+            clearInvisibility(player);
+        }
+        if (!enabled && skill == SkillType.FLIGHT_WING) {
+            timed(player).flightActive = false;
+        }
+    }
+
+    public static int remainingCooldown(ServerPlayer player, SkillType skill) {
+        return data(player).remainingCooldownTicks(skill, player.level().getGameTime());
+    }
+
+    public static boolean activate(ServerPlayer player, SkillType skill) {
+        long now = player.level().getGameTime();
+        PlayerSkillData data = data(player);
+        if (!data.canActivate(skill, now)) return false;
+
+        TimedState state = timed(player);
+        switch (skill) {
+            case DODGE -> {
+                if (!data.beginCooldown(skill, now)) return false;
+                Vec3 look = player.getLookAngle();
+                Vec3 impulse = new Vec3(-look.x, 0.18, -look.z).normalize().scale(1.05);
+                player.setDeltaMovement(player.getDeltaMovement().add(impulse));
+                player.hasImpulse = true;
+                state.dodgeUntil = now + 30L;
+            }
+            case HEAL -> {
+                if (!data.beginCooldown(skill, now)) return false;
+                player.heal(10.0F);
+            }
+            case INVISIBILITY -> {
+                if (!data.beginCooldown(skill, now)) return false;
+                state.invisibilityUntil = now + 200L;
+                player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 200, 0, false, false, true));
+                // Speed I is the closest vanilla effect; the client can still see the normal particles disabled.
+                player.addEffect(new MobEffectInstance(MobEffects.SPEED, 200, 0, false, false, true));
+            }
+            case SHIELD -> {
+                if (!data.beginCooldown(skill, now)) return false;
+                player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 600, 3, false, true, true));
+            }
+            case REWIND -> {
+                if (state.rewindSnapshot == null) {
+                    if (!data.beginCooldown(skill, now)) return false;
+                    state.rewindSnapshot = RewindSnapshot.capture(player);
+                    state.rewindUntil = now + 600L;
+                } else {
+                    state.rewindSnapshot.restore(player);
+                    state.rewindSnapshot = null;
+                    state.rewindUntil = 0L;
+                }
+            }
+            case FLIGHT_WING -> {
+                state.flightActive = !state.flightActive;
+                if (!state.flightActive) data.setFlightEnergy(PlayerSkillData.MAX_FLIGHT_ENERGY);
+            }
+        }
+        return true;
+    }
+
+    public static boolean isDodging(ServerPlayer player) {
+        return timed(player).dodgeUntil > player.level().getGameTime();
+    }
+
+    public static boolean isFlightActive(ServerPlayer player) {
+        return timed(player).flightActive && data(player).isEnabled(SkillType.FLIGHT_WING);
+    }
+
+    public static float flightEnergy(ServerPlayer player) {
+        return data(player).flightEnergy();
+    }
+
+    public static void tick(ServerPlayer player) {
+        long now = player.level().getGameTime();
+        TimedState state = timed(player);
+        PlayerSkillData data = data(player);
+
+        if (state.invisibilityUntil > 0 && now >= state.invisibilityUntil) {
+            clearInvisibility(player);
+            state.invisibilityUntil = 0;
+        }
+        if (state.rewindSnapshot != null && now >= state.rewindUntil) {
+            state.rewindSnapshot = null;
+            state.rewindUntil = 0;
+        }
+
+        boolean poweredFlight = isFlightActive(player) && player.getAbilities().flying;
+        data.tickFlightEnergy(now, poweredFlight);
+        if (poweredFlight && !data.hasFlightEnergy()) {
+            player.getAbilities().flying = false;
+            player.onUpdateAbilities();
+        }
+    }
+
+    public static void onPlayerAttack(ServerPlayer player) {
+        TimedState state = timed(player);
+        if (state.invisibilityUntil > 0) {
+            clearInvisibility(player);
+            state.invisibilityUntil = 0;
+        }
+    }
+
+    public static void onMobKilled(ServerPlayer player) {
+        data(player).halveRemainingCooldown(SkillType.INVISIBILITY, player.level().getGameTime());
+    }
+
+    private static void clearInvisibility(ServerPlayer player) {
+        player.removeEffect(MobEffects.INVISIBILITY);
+        player.removeEffect(MobEffects.SPEED);
+    }
+
+    private static final class TimedState {
+        long dodgeUntil;
+        long invisibilityUntil;
+        long rewindUntil;
+        boolean flightActive;
+        RewindSnapshot rewindSnapshot;
+    }
+
+    private record RewindSnapshot(float health, List<MobEffectInstance> effects) {
+        static RewindSnapshot capture(ServerPlayer player) {
+            Collection<MobEffectInstance> active = player.getActiveEffects();
+            List<MobEffectInstance> copy = new ArrayList<>(active.size());
+            for (MobEffectInstance effect : active) copy.add(new MobEffectInstance(effect));
+            return new RewindSnapshot(player.getHealth(), copy);
+        }
+
+        void restore(ServerPlayer player) {
+            player.setHealth(Math.min(health, player.getMaxHealth()));
+            player.removeAllEffects();
+            for (MobEffectInstance effect : effects) {
+                player.addEffect(new MobEffectInstance(effect));
+            }
+        }
+    }
+}
