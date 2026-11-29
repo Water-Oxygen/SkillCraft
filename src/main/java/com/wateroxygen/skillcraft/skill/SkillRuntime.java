@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.wateroxygen.skillcraft.item.SkillItems;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -29,7 +30,12 @@ public final class SkillRuntime {
     private SkillRuntime() {}
 
     private static PlayerSkillData data(ServerPlayer player) {
-        return DATA.computeIfAbsent(player.getUUID(), ignored -> new PlayerSkillData());
+        return DATA.computeIfAbsent(player.getUUID(), ignored -> {
+            PlayerSkillData loaded = new PlayerSkillData();
+            CompoundTag saved = player.getPersistentData().getCompoundOrEmpty("skillcraft");
+            loaded.load(saved);
+            return loaded;
+        });
     }
 
     private static TimedState timed(ServerPlayer player) {
@@ -200,11 +206,14 @@ public final class SkillRuntime {
             player.setDeltaMovement(horizontal.x, lift, horizontal.z);
             player.hasImpulse = true;
         }
+
+        // Store settings, cooldown deadlines, and energy on the player itself.
+        player.getPersistentData().put("skillcraft", data.save());
     }
 
     public static void onPlayerAttack(ServerPlayer player) {
         TimedState state = timed(player);
-        if (state.invisibilityUntil > 0) {
+        if (state.invisibilityUntil > 0 || player.hasEffect(MobEffects.INVISIBILITY)) {
             clearInvisibility(player);
             state.invisibilityUntil = 0;
         }
