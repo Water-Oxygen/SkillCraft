@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.wateroxygen.skillcraft.item.SkillItems;
+import com.wateroxygen.skillcraft.network.SkillHudPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -209,6 +211,22 @@ public final class SkillRuntime {
 
         // Store settings, cooldown deadlines, and energy on the player itself.
         player.getPersistentData().put("skillcraft", data.save());
+        if (now % 5L == 0L) {
+            PacketDistributor.sendToPlayer(player, new SkillHudPayload(buildHudStatus(player, data, now)));
+        }
+    }
+
+    private static String buildHudStatus(ServerPlayer player, PlayerSkillData data, long now) {
+        StringBuilder text = new StringBuilder("SkillCraft  ");
+        for (SkillType skill : SkillType.values()) {
+            int remaining = data.remainingCooldownTicks(skill, now);
+            if (remaining > 0) {
+                text.append(skill.id()).append(' ').append((remaining + 19) / 20).append("s  ");
+            }
+        }
+        text.append("Wing ").append(Math.round(data.flightEnergy() * 10.0F) / 10.0F).append("/8");
+        if (isFlightActive(player)) text.append("  ACTIVE");
+        return text.toString();
     }
 
     public static void onPlayerAttack(ServerPlayer player) {
