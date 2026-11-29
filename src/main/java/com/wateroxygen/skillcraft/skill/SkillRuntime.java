@@ -65,18 +65,18 @@ public final class SkillRuntime {
 
     public static void ensureFlightWing(ServerPlayer player) {
         if (!isEnabled(player, SkillType.FLIGHT_WING)) return;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.is(SkillItems.FLIGHT_WING)) return;
         }
-        player.getInventory().add(new ItemStack(SkillItems.FLIGHT_WING));
+        player.getInventory().add(new ItemStack(SkillItems.FLIGHT_WING.get()));
     }
 
     private static void removeFlightWing(ServerPlayer player) {
         for (ItemStack stack : player.getInventory().items) {
             if (stack.is(SkillItems.FLIGHT_WING)) stack.setCount(0);
         }
-        for (ItemStack stack : player.getInventory().offhand) {
-            if (stack.is(SkillItems.FLIGHT_WING)) stack.setCount(0);
+        if (player.getOffhandItem().is(SkillItems.FLIGHT_WING)) {
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
         }
     }
 
@@ -109,7 +109,6 @@ public final class SkillRuntime {
                 Vec3 look = player.getLookAngle();
                 Vec3 impulse = new Vec3(-look.x, 0.18, -look.z).normalize().scale(1.05);
                 player.setDeltaMovement(player.getDeltaMovement().add(impulse));
-                player.hasImpulse = true;
                 state.dodgeUntil = now + 30L;
             }
             case HEAL -> {
@@ -206,7 +205,6 @@ public final class SkillRuntime {
             if (horizontal.length() > 0.38) horizontal = horizontal.normalize().scale(0.38);
             double lift = Math.min(0.12, velocity.y + 0.09);
             player.setDeltaMovement(horizontal.x, lift, horizontal.z);
-            player.hasImpulse = true;
         }
 
         // Store settings, cooldown deadlines, and energy on the player itself.
