@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.wateroxygen.skillcraft.item.SkillItems;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -43,8 +45,30 @@ public final class SkillRuntime {
         if (!enabled && skill == SkillType.INVISIBILITY) {
             clearInvisibility(player);
         }
-        if (!enabled && skill == SkillType.FLIGHT_WING) {
-            timed(player).flightActive = false;
+        if (skill == SkillType.FLIGHT_WING) {
+            if (!enabled) {
+                timed(player).flightActive = false;
+                removeFlightWing(player);
+            } else {
+                ensureFlightWing(player);
+            }
+        }
+    }
+
+    public static void ensureFlightWing(ServerPlayer player) {
+        if (!isEnabled(player, SkillType.FLIGHT_WING)) return;
+        for (ItemStack stack : player.getInventory().items) {
+            if (stack.is(SkillItems.FLIGHT_WING)) return;
+        }
+        player.getInventory().add(new ItemStack(SkillItems.FLIGHT_WING));
+    }
+
+    private static void removeFlightWing(ServerPlayer player) {
+        for (ItemStack stack : player.getInventory().items) {
+            if (stack.is(SkillItems.FLIGHT_WING)) stack.setCount(0);
+        }
+        for (ItemStack stack : player.getInventory().offhand) {
+            if (stack.is(SkillItems.FLIGHT_WING)) stack.setCount(0);
         }
     }
 
