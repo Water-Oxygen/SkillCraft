@@ -63,7 +63,7 @@ public final class ClientControls {
             sendIfPressed(SHIELD, "use:shield");
             sendIfPressed(REWIND, "use:rewind");
             if (SETTINGS.consumeClick()) {
-                minecraft.setScreen(new SkillSettingsScreen());
+                minecraft.gui.setScreen(new SkillSettingsScreen());
             }
         }
 
