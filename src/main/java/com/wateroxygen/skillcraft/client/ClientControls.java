@@ -29,6 +29,7 @@ public final class ClientControls {
     private static final KeyMapping SETTINGS = new KeyMapping("key.skillcraft.settings", InputConstants.KEY_G, CATEGORY);
 
     private static boolean flightToggled;
+    private static FlightInputPayload lastFlightInput = new FlightInputPayload(false, false, false, false, false);
 
     private ClientControls() {}
 
