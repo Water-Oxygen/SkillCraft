@@ -1,0 +1,87 @@
+package com.wateroxygen.skillcraft.client;
+
+import com.wateroxygen.skillcraft.network.FlightInputPayload;
+import com.wateroxygen.skillcraft.network.SkillActionPayload;
+
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import com.mojang.blaze3d.platform.InputConstants;
+
+/** Client-only controls. Defaults can be rebound in Minecraft's Controls menu. */
+@EventBusSubscriber(modid = "skillcraft", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public final class ClientControls {
+    private static final KeyMapping.Category CATEGORY =
+        new KeyMapping.Category(Identifier.fromNamespaceAndPath("skillcraft", "skills"));
+
+    private static final KeyMapping DODGE = new KeyMapping("key.skillcraft.dodge", InputConstants.KEY_X, CATEGORY);
+    private static final KeyMapping FLIGHT = new KeyMapping("key.skillcraft.flight_wing", InputConstants.KEY_Z, CATEGORY);
+    private static final KeyMapping HEAL = new KeyMapping("key.skillcraft.heal", InputConstants.KEY_C, CATEGORY);
+    private static final KeyMapping INVISIBILITY = new KeyMapping("key.skillcraft.invisibility", InputConstants.KEY_V, CATEGORY);
+    private static final KeyMapping SHIELD = new KeyMapping("key.skillcraft.shield", InputConstants.KEY_B, CATEGORY);
+    private static final KeyMapping REWIND = new KeyMapping("key.skillcraft.rewind", InputConstants.KEY_N, CATEGORY);
+    private static final KeyMapping SETTINGS = new KeyMapping("key.skillcraft.settings", InputConstants.KEY_G, CATEGORY);
+
+    private static boolean flightToggled;
+
+    private ClientControls() {}
+
+    public static void register(RegisterKeyMappingsEvent event) {
+        event.registerCategory(CATEGORY);
+        event.register(DODGE);
+        event.register(FLIGHT);
+        event.register(HEAL);
+        event.register(INVISIBILITY);
+        event.register(SHIELD);
+        event.register(REWIND);
+        event.register(SETTINGS);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientControls::onClientTick);
+    }
+
+    private static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.level == null) {
+            flightToggled = false;
+            return;
+        }
+
+        if (minecraft.screen == null) {
+            sendIfPressed(DODGE, "use:dodge");
+            if (FLIGHT.consumeClick()) {
+                flightToggled = !flightToggled;
+                PacketDistributor.sendToServer(new SkillActionPayload("use:flight_wing"));
+            }
+            sendIfPressed(HEAL, "use:heal");
+            sendIfPressed(INVISIBILITY, "use:invisibility");
+            sendIfPressed(SHIELD, "use:shield");
+            sendIfPressed(REWIND, "use:rewind");
+            if (SETTINGS.consumeClick()) {
+                minecraft.setScreen(new SkillSettingsScreen());
+            }
+        }
+
+        if (flightToggled && minecraft.screen == null) {
+            PacketDistributor.sendToServer(new FlightInputPayload(
+                minecraft.options.keyJump.isDown(),
+                minecraft.options.keyUp.isDown(),
+                minecraft.options.keyDown.isDown(),
+                minecraft.options.keyLeft.isDown(),
+                minecraft.options.keyRight.isDown()
+            ));
+        } else if (!flightToggled) {
+            PacketDistributor.sendToServer(new FlightInputPayload(false, false, false, false, false));
+        }
+    }
+
+    private static void sendIfPressed(KeyMapping mapping, String action) {
+        while (mapping.consumeClick()) {
+            PacketDistributor.sendToServer(new SkillActionPayload(action));
+        }
+    }
+}
