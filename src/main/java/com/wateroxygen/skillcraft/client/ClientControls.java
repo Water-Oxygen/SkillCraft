@@ -53,11 +53,11 @@ public final class ClientControls {
             return;
         }
 
-        if (minecraft.screen == null) {
+        if (minecraft.gui.screen() == null) {
             sendIfPressed(DODGE, "use:dodge");
             if (FLIGHT.consumeClick()) {
                 flightToggled = !flightToggled;
-                PacketDistributor.sendToServer(new SkillActionPayload("use:flight_wing"));
+                ClientPacketDistributor.sendToServer(new SkillActionPayload("use:flight_wing"));
             }
             sendIfPressed(HEAL, "use:heal");
             sendIfPressed(INVISIBILITY, "use:invisibility");
@@ -68,8 +68,8 @@ public final class ClientControls {
             }
         }
 
-        if (flightToggled && minecraft.screen == null) {
-            PacketDistributor.sendToServer(new FlightInputPayload(
+        if (flightToggled && minecraft.gui.screen() == null) {
+            ClientPacketDistributor.sendToServer(new FlightInputPayload(
                 minecraft.options.keyJump.isDown(),
                 minecraft.options.keyUp.isDown(),
                 minecraft.options.keyDown.isDown(),
@@ -77,13 +77,13 @@ public final class ClientControls {
                 minecraft.options.keyRight.isDown()
             ));
         } else if (!flightToggled) {
-            PacketDistributor.sendToServer(new FlightInputPayload(false, false, false, false, false));
+            ClientPacketDistributor.sendToServer(new FlightInputPayload(false, false, false, false, false));
         }
     }
 
     private static void sendIfPressed(KeyMapping mapping, String action) {
         while (mapping.consumeClick()) {
-            PacketDistributor.sendToServer(new SkillActionPayload(action));
+            ClientPacketDistributor.sendToServer(new SkillActionPayload(action));
         }
     }
 }
