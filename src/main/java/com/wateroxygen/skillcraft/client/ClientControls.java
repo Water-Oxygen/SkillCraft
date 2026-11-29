@@ -15,7 +15,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** Client-only controls. Defaults can be rebound in Minecraft's Controls menu. */
-@EventBusSubscriber(modid = "skillcraft", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = "skillcraft", value = Dist.CLIENT)
 public final class ClientControls {
     private static final KeyMapping.Category CATEGORY =
         new KeyMapping.Category(Identifier.fromNamespaceAndPath("skillcraft", "skills"));
