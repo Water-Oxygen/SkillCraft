@@ -115,6 +115,23 @@ public final class SkillRuntime {
         return data(player).flightEnergy();
     }
 
+    public static void setFlightInput(ServerPlayer player, boolean jump, boolean forward, boolean backward, boolean left, boolean right) {
+        TimedState state = timed(player);
+        if (!isFlightActive(player)) {
+            state.flightJump = false;
+            state.flightForward = false;
+            state.flightBackward = false;
+            state.flightLeft = false;
+            state.flightRight = false;
+            return;
+        }
+        state.flightJump = jump;
+        state.flightForward = forward;
+        state.flightBackward = backward;
+        state.flightLeft = left;
+        state.flightRight = right;
+    }
+
     public static void tick(ServerPlayer player) {
         long now = player.level().getGameTime();
         TimedState state = timed(player);
@@ -129,11 +146,25 @@ public final class SkillRuntime {
             state.rewindUntil = 0;
         }
 
-        boolean poweredFlight = isFlightActive(player) && player.getAbilities().flying;
+        boolean poweredFlight = isFlightActive(player) && state.flightJump && data.hasFlightEnergy();
         data.tickFlightEnergy(now, poweredFlight);
-        if (poweredFlight && !data.hasFlightEnergy()) {
-            player.getAbilities().flying = false;
-            player.onUpdateAbilities();
+        if (poweredFlight && data.hasFlightEnergy()) {
+            float yaw = player.getYRot() * ((float) Math.PI / 180.0F);
+            Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
+            Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
+            Vec3 input = Vec3.ZERO;
+            if (state.flightForward) input = input.add(forward);
+            if (state.flightBackward) input = input.subtract(forward);
+            if (state.flightRight) input = input.add(right);
+            if (state.flightLeft) input = input.subtract(right);
+            if (input.lengthSqr() > 1.0E-5) input = input.normalize().scale(0.12);
+
+            Vec3 velocity = player.getDeltaMovement();
+            Vec3 horizontal = new Vec3(velocity.x * 0.82 + input.x, 0.0, velocity.z * 0.82 + input.z);
+            if (horizontal.length() > 0.38) horizontal = horizontal.normalize().scale(0.38);
+            double lift = Math.min(0.12, velocity.y + 0.09);
+            player.setDeltaMovement(horizontal.x, lift, horizontal.z);
+            player.hasImpulse = true;
         }
     }
 
@@ -159,6 +190,11 @@ public final class SkillRuntime {
         long invisibilityUntil;
         long rewindUntil;
         boolean flightActive;
+        boolean flightJump;
+        boolean flightForward;
+        boolean flightBackward;
+        boolean flightLeft;
+        boolean flightRight;
         RewindSnapshot rewindSnapshot;
     }
 
