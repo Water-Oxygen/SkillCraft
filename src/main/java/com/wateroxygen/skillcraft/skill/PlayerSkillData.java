@@ -4,6 +4,8 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 
+import net.minecraft.nbt.CompoundTag;
+
 /**
  * Runtime state for one player's SkillCraft abilities.
  *
@@ -95,6 +97,26 @@ public final class PlayerSkillData {
         }
         lastFlightTick = gameTime;
         return false;
+    }
+
+    public CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        for (SkillType skill : SkillType.values()) {
+            tag.putBoolean("enabled_" + skill.id(), isEnabled(skill));
+            tag.putLong("cooldown_" + skill.id(), cooldownEndsAt.getOrDefault(skill, 0L));
+        }
+        tag.putFloat("flight_energy", flightEnergy);
+        tag.putLong("last_flight_use_tick", lastFlightUseTick);
+        return tag;
+    }
+
+    public void load(CompoundTag tag) {
+        for (SkillType skill : SkillType.values()) {
+            enabled.put(skill, tag.getBooleanOr("enabled_" + skill.id(), true));
+            cooldownEndsAt.put(skill, tag.getLongOr("cooldown_" + skill.id(), 0L));
+        }
+        setFlightEnergy(tag.getFloatOr("flight_energy", MAX_FLIGHT_ENERGY));
+        lastFlightUseTick = tag.getLongOr("last_flight_use_tick", Long.MIN_VALUE);
     }
 
     public void setFlightEnergy(float value) {
