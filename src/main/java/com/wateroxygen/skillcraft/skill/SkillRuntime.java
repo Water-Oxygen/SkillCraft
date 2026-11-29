@@ -136,10 +136,7 @@ public final class SkillRuntime {
                 state.rewindSnapshot = RewindSnapshot.capture(player);
                 state.rewindUntil = now + 600L;
             }
-            case FLIGHT_WING -> {
-                state.flightActive = !state.flightActive;
-                if (!state.flightActive) data.setFlightEnergy(PlayerSkillData.MAX_FLIGHT_ENERGY);
-            }
+            case FLIGHT_WING -> state.flightActive = !state.flightActive;
         }
         return true;
     }
