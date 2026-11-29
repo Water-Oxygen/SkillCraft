@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 import com.wateroxygen.skillcraft.skill.SkillRuntime;
 import com.wateroxygen.skillcraft.skill.SkillCommands;
+import com.wateroxygen.skillcraft.network.SkillNetwork;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
@@ -26,6 +27,7 @@ public final class SkillCraft {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public SkillCraft(IEventBus modEventBus, ModContainer modContainer) {
+        modEventBus.addListener(SkillNetwork::register);
         NeoForge.EVENT_BUS.addListener(SkillCommands::register);
         NeoForge.EVENT_BUS.addListener(this::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(this::onIncomingDamage);
