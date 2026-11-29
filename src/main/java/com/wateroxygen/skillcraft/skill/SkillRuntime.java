@@ -51,9 +51,22 @@ public final class SkillRuntime {
     public static boolean activate(ServerPlayer player, SkillType skill) {
         long now = player.level().getGameTime();
         PlayerSkillData data = data(player);
+        TimedState state = timed(player);
+        // Rewind is a two-step ability: its second activation restores the marker
+        // even though the post-restore cooldown has already been started.
+        if (skill == SkillType.REWIND && state.rewindSnapshot != null) {
+            if (now > state.rewindUntil) {
+                state.rewindSnapshot = null;
+                state.rewindUntil = 0L;
+                return false;
+            }
+            state.rewindSnapshot.restore(player);
+            state.rewindSnapshot = null;
+            state.rewindUntil = 0L;
+            return data.beginCooldown(skill, now);
+        }
         if (!data.canActivate(skill, now)) return false;
 
-        TimedState state = timed(player);
         switch (skill) {
             case DODGE -> {
                 if (!data.beginCooldown(skill, now)) return false;
@@ -79,15 +92,8 @@ public final class SkillRuntime {
                 player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 600, 3, false, true, true));
             }
             case REWIND -> {
-                if (state.rewindSnapshot == null) {
-                    if (!data.beginCooldown(skill, now)) return false;
-                    state.rewindSnapshot = RewindSnapshot.capture(player);
-                    state.rewindUntil = now + 600L;
-                } else {
-                    state.rewindSnapshot.restore(player);
-                    state.rewindSnapshot = null;
-                    state.rewindUntil = 0L;
-                }
+                state.rewindSnapshot = RewindSnapshot.capture(player);
+                state.rewindUntil = now + 600L;
             }
             case FLIGHT_WING -> {
                 state.flightActive = !state.flightActive;
