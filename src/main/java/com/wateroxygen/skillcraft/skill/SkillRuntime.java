@@ -187,9 +187,11 @@ public final class SkillRuntime {
             state.rewindUntil = 0;
         }
 
-        boolean poweredFlight = isFlightActive(player) && state.flightJump && data.hasFlightEnergy();
+        boolean hasFlightInput = state.flightJump || state.flightForward || state.flightBackward
+            || state.flightLeft || state.flightRight;
+        boolean poweredFlight = isFlightActive(player) && hasFlightInput && data.hasFlightEnergy();
         data.tickFlightEnergy(now, poweredFlight);
-        if (poweredFlight && data.hasFlightEnergy()) {
+        if (isFlightActive(player) && data.hasFlightEnergy()) {
             float yaw = player.getYRot() * ((float) Math.PI / 180.0F);
             Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
             Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
@@ -203,8 +205,9 @@ public final class SkillRuntime {
             Vec3 velocity = player.getDeltaMovement();
             Vec3 horizontal = new Vec3(velocity.x * 0.82 + input.x, 0.0, velocity.z * 0.82 + input.z);
             if (horizontal.length() > 0.38) horizontal = horizontal.normalize().scale(0.38);
-            double lift = Math.min(0.12, velocity.y + 0.09);
-            player.setDeltaMovement(horizontal.x, lift, horizontal.z);
+            // WASD remains available during descent; only holding jump applies lift.
+            double vertical = state.flightJump ? Math.min(0.12, velocity.y + 0.09) : velocity.y;
+            player.setDeltaMovement(horizontal.x, vertical, horizontal.z);
         }
 
         // Store settings, cooldown deadlines, and energy on the player itself.
