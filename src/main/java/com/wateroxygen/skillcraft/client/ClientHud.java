@@ -13,7 +13,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Receives the authoritative skill status and draws the compact HUD. */
-@EventBusSubscriber(modid = "skillcraft", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = "skillcraft", value = Dist.CLIENT)
 public final class ClientHud {
     private static String status = "SkillCraft";
 
@@ -31,7 +31,7 @@ public final class ClientHud {
 
     private static void render(RenderGuiEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.options.hideGui) return;
+        if (minecraft.player == null) return;
 
         GuiGraphicsExtractor graphics = event.getGuiGraphics();
         int width = Math.min(graphics.guiWidth() - 12, minecraft.font.width(status) + 10);
