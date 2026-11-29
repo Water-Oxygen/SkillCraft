@@ -6,8 +6,10 @@ import com.mojang.logging.LogUtils;
 import com.wateroxygen.skillcraft.skill.SkillRuntime;
 import com.wateroxygen.skillcraft.skill.SkillCommands;
 import com.wateroxygen.skillcraft.network.SkillNetwork;
+import com.wateroxygen.skillcraft.item.SkillItems;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -17,6 +19,8 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
  * Main entry point for SkillCraft.
@@ -27,12 +31,16 @@ public final class SkillCraft {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public SkillCraft(IEventBus modEventBus, ModContainer modContainer) {
+        SkillItems.ITEMS.register(modEventBus);
         modEventBus.addListener(SkillNetwork::register);
         NeoForge.EVENT_BUS.addListener(SkillCommands::register);
         NeoForge.EVENT_BUS.addListener(this::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(this::onIncomingDamage);
         NeoForge.EVENT_BUS.addListener(this::onDamagePost);
         NeoForge.EVENT_BUS.addListener(this::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(this::onItemToss);
         LOGGER.info("SkillCraft {} initialized", "0.1.0");
     }
 
@@ -52,6 +60,26 @@ public final class SkillCraft {
     private void onDamagePost(LivingDamageEvent.Post event) {
         if (event.getSource().getEntity() instanceof ServerPlayer attacker) {
             SkillRuntime.onPlayerAttack(attacker);
+        }
+    }
+
+    private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SkillRuntime.ensureFlightWing(player);
+        }
+    }
+
+    private void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SkillRuntime.ensureFlightWing(player);
+        }
+    }
+
+    private void onItemToss(ItemTossEvent event) {
+        if (event.getEntity().getItem().is(SkillItems.FLIGHT_WING)) {
+            ItemStack returned = event.getEntity().getItem().copy();
+            event.setCanceled(true);
+            event.getPlayer().getInventory().add(returned);
         }
     }
 
