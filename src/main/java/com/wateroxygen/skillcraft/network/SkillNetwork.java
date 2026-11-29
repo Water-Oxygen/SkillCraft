@@ -15,6 +15,7 @@ public final class SkillNetwork {
         var registrar = event.registrar("1");
         registrar.playToServer(SkillActionPayload.TYPE, SkillActionPayload.STREAM_CODEC, SkillNetwork::handleAction);
         registrar.playToServer(FlightInputPayload.TYPE, FlightInputPayload.STREAM_CODEC, SkillNetwork::handleFlightInput);
+        registrar.playToClient(SkillHudPayload.TYPE, SkillHudPayload.STREAM_CODEC);
     }
 
     private static void handleAction(SkillActionPayload payload, IPayloadContext context) {
