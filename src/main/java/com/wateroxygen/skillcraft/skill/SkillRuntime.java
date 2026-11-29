@@ -72,7 +72,7 @@ public final class SkillRuntime {
     }
 
     private static void removeFlightWing(ServerPlayer player) {
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.is(SkillItems.FLIGHT_WING)) stack.setCount(0);
         }
         if (player.getOffhandItem().is(SkillItems.FLIGHT_WING)) {
