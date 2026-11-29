@@ -5,6 +5,7 @@ import com.wateroxygen.skillcraft.network.SkillHudPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
@@ -18,6 +19,7 @@ public final class ClientHud {
 
     private ClientHud() {}
 
+    @SubscribeEvent
     public static void register(RegisterClientPayloadHandlersEvent event) {
         event.register(SkillHudPayload.TYPE, ClientHud::handle);
         NeoForge.EVENT_BUS.addListener(ClientHud::render);
