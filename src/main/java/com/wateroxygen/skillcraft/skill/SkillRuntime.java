@@ -10,6 +10,10 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -84,8 +88,14 @@ public final class SkillRuntime {
                 if (!data.beginCooldown(skill, now)) return false;
                 state.invisibilityUntil = now + 200L;
                 player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 200, 0, false, false, true));
-                // Speed I is the closest vanilla effect; the client can still see the normal particles disabled.
-                player.addEffect(new MobEffectInstance(MobEffects.SPEED, 200, 0, false, false, true));
+                AttributeInstance movement = player.getAttribute(Attributes.MOVEMENT_SPEED);
+                if (movement != null) {
+                    movement.addOrUpdateTransientModifier(new AttributeModifier(
+                        Identifier.fromNamespaceAndPath("skillcraft", "invisibility_speed"),
+                        0.25,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    ));
+                }
             }
             case SHIELD -> {
                 if (!data.beginCooldown(skill, now)) return false;
@@ -182,7 +192,10 @@ public final class SkillRuntime {
 
     private static void clearInvisibility(ServerPlayer player) {
         player.removeEffect(MobEffects.INVISIBILITY);
-        player.removeEffect(MobEffects.SPEED);
+        AttributeInstance movement = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (movement != null) {
+            movement.removeModifier(Identifier.fromNamespaceAndPath("skillcraft", "invisibility_speed"));
+        }
     }
 
     private static final class TimedState {
