@@ -139,12 +139,15 @@ public final class SkillRuntime {
         }
         if (skill == SkillType.FLIGHT_WING) {
             if (!enabled) {
-                stopFlight(player, timed(player));
+                stopFlight(player, state);
                 removeFlightWing(player);
             } else {
                 ensureFlightWing(player);
             }
         }
+        player.getPersistentData().put("skillcraft", data(player).save());
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+            "SkillCraft：" + skill.id() + " 已" + (enabled ? "启用" : "禁用")));
     }
 
     public static void ensureFlightWing(ServerPlayer player) {
@@ -367,7 +370,9 @@ public final class SkillRuntime {
         TimedState state = timed(player);
         if (state.dodgeUntil <= now || state.dodgeBlocksRemaining <= 0) return false;
         state.dodgeBlocksRemaining--;
-        playerData.reduceRemainingCooldown(SkillType.DODGE, now, incomingDamage >= 9.0F ? 30 : 10);
+        boolean highDamage = incomingDamage >= 9.0F
+            || incomingDamage >= player.getHealth() + player.getAbsorptionAmount();
+        playerData.reduceRemainingCooldown(SkillType.DODGE, now, highDamage ? 30 : 10);
         if (state.dodgeBlocksRemaining <= 0) state.dodgeUntil = now;
         return true;
     }
@@ -611,6 +616,18 @@ public final class SkillRuntime {
         }
         AABB area = new AABB(zone.x - 7.5, zone.y - 4.0, zone.z - 7.5,
             zone.x + 7.5, zone.y + 4.0, zone.z + 7.5);
+        if (now % 4L == 0L) {
+            for (int offset = -7; offset <= 7; offset += 2) {
+                level.sendParticles(ParticleTypes.END_ROD, zone.x + offset, zone.y + 0.15, zone.z - 7.5,
+                    1, 0.08, 0.04, 0.08, 0.01);
+                level.sendParticles(ParticleTypes.END_ROD, zone.x + offset, zone.y + 0.15, zone.z + 7.5,
+                    1, 0.08, 0.04, 0.08, 0.01);
+                level.sendParticles(ParticleTypes.END_ROD, zone.x - 7.5, zone.y + 0.15, zone.z + offset,
+                    1, 0.08, 0.04, 0.08, 0.01);
+                level.sendParticles(ParticleTypes.END_ROD, zone.x + 7.5, zone.y + 0.15, zone.z + offset,
+                    1, 0.08, 0.04, 0.08, 0.01);
+            }
+        }
         Set<UUID> inside = new HashSet<>();
         boolean damageTick = now >= zone.nextDamageTick;
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area)) {
@@ -666,7 +683,7 @@ public final class SkillRuntime {
         if (!(player.level() instanceof ServerLevel level)) return false;
         BlockPos landing = findSafeLanding(level, selectedBlock);
         if (landing == null || !playerData.beginCooldownTicks(SkillType.TELEPORT, now, 1900)) return false;
-        state.teleportTarget = landing;
+        state.teleportTarget = selectedBlock.immutable();
         state.teleportCastUntil = now + 60L;
         player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：传送蓄力中（3 秒）"));
         return true;
@@ -690,18 +707,30 @@ public final class SkillRuntime {
     }
 
     private static void tickTeleport(ServerPlayer player, TimedState state, long now) {
-        if (state.teleportCastUntil <= 0L || now < state.teleportCastUntil) return;
-        BlockPos target = state.teleportTarget;
+        if (state.teleportCastUntil <= 0L) return;
+        if (now < state.teleportCastUntil) {
+            if (now % 5L == 0L && player.level() instanceof ServerLevel level && state.teleportTarget != null) {
+                level.sendParticles(ParticleTypes.PORTAL, player.getX(), player.getY() + 1.0, player.getZ(),
+                    8, 0.35, 0.5, 0.35, 0.08);
+                level.sendParticles(ParticleTypes.PORTAL, state.teleportTarget.getX() + 0.5,
+                    state.teleportTarget.getY() + 1.0, state.teleportTarget.getZ() + 0.5,
+                    8, 0.35, 0.5, 0.35, 0.08);
+            }
+            return;
+        }
+        BlockPos selected = state.teleportTarget;
         state.teleportCastUntil = 0L;
         state.teleportTarget = null;
         state.teleportRecoveryUntil = now + 60L;
-        if (target != null && player.isAlive() && data(player).isEnabled(SkillType.TELEPORT)
-                && player.level() instanceof ServerLevel level
-                && level.hasChunkAt(target)
-                && level.getBlockState(target).getCollisionShape(level, target).isEmpty()
-                && level.getBlockState(target.above()).getCollisionShape(level, target.above()).isEmpty()) {
-            player.teleportTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+        BlockPos landing = selected != null && player.level() instanceof ServerLevel level
+            ? findSafeLanding(level, selected) : null;
+        if (landing != null && player.isAlive() && data(player).isEnabled(SkillType.TELEPORT)) {
+            player.teleportTo(landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5);
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：传送完成"));
+            if (player.level() instanceof ServerLevel level) {
+                level.sendParticles(ParticleTypes.PORTAL, landing.getX() + 0.5, landing.getY() + 1.0,
+                    landing.getZ() + 0.5, 24, 0.6, 0.8, 0.6, 0.12);
+            }
         } else {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：目的地已不安全，传送取消"));
         }
