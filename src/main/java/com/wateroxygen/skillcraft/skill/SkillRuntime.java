@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 
 import com.wateroxygen.skillcraft.item.SkillItems;
@@ -13,17 +15,20 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Server-authoritative ability execution. The owning player data is keyed by
@@ -98,6 +103,8 @@ public final class SkillRuntime {
             case SHIELD -> 800;      // 40 seconds
             case REWIND -> 1200;     // 60 seconds
             case FLIGHT_WING -> 0;
+            case THUNDER -> 2400;
+            case TELEPORT -> 1900;
         };
     }
 
@@ -111,8 +118,24 @@ public final class SkillRuntime {
 
     public static void setEnabled(ServerPlayer player, SkillType skill, boolean enabled) {
         data(player).setEnabled(skill, enabled);
-        if (!enabled && skill == SkillType.INVISIBILITY) {
-            clearInvisibility(player);
+        TimedState state = timed(player);
+        if (!enabled) {
+            if (skill == SkillType.DODGE) {
+                state.dodgeUntil = 0L;
+                state.dodgeBlocksRemaining = 0;
+            } else if (skill == SkillType.INVISIBILITY) {
+                clearInvisibility(player);
+                state.invisibilityUntil = 0L;
+            } else if (skill == SkillType.REWIND) {
+                state.rewindSnapshot = null;
+                state.rewindUntil = 0L;
+            } else if (skill == SkillType.THUNDER) {
+                clearThunderZone(state);
+            } else if (skill == SkillType.TELEPORT) {
+                state.teleportCastUntil = 0L;
+                state.teleportRecoveryUntil = 0L;
+                state.teleportTarget = null;
+            }
         }
         if (skill == SkillType.FLIGHT_WING) {
             if (!enabled) {
@@ -167,19 +190,14 @@ public final class SkillRuntime {
 
         switch (skill) {
             case DODGE -> {
-                if (!beginSkillCooldown(player, skill, now)) return false;
-                Vec3 forward = new Vec3(-Math.sin(player.getYRot() * Math.PI / 180.0), 0.0,
-                    Math.cos(player.getYRot() * Math.PI / 180.0));
-                Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
-                Vec3 direction = Vec3.ZERO;
-                if (state.moveForward) direction = direction.add(forward);
-                if (state.moveBackward) direction = direction.subtract(forward);
-                if (state.moveRight) direction = direction.add(right);
-                if (state.moveLeft) direction = direction.subtract(right);
-                if (direction.lengthSqr() < 1.0E-5) direction = forward;
-                direction = direction.normalize();
-                player.setDeltaMovement(player.getDeltaMovement().add(direction.scale(1.05)).add(0.0, 0.18, 0.0));
-                state.dodgeUntil = now + (isBalanced(player) ? 20L : 36L);
+                if (data.passiveDodge()) return false;
+                int dodgeCooldown = 300;
+                if (isBalanced(player) && !data.consumeDodgeEnergy(3.0F)) {
+                    dodgeCooldown = 450;
+                }
+                if (!data.beginCooldownTicks(skill, now, dodgeCooldown)) return false;
+                state.dodgeUntil = now + 30L;
+                state.dodgeBlocksRemaining = 3;
             }
             case HEAL -> {
                 if (!beginSkillCooldown(player, skill, now)) return false;
@@ -215,6 +233,12 @@ public final class SkillRuntime {
                     return false;
                 }
             }
+            case THUNDER -> {
+                if (!beginSkillCooldown(player, skill, now)) return false;
+                clearThunderZone(state);
+                state.thunderZone = new ThunderZone(player.getX(), player.getY(), player.getZ(), now + 600L, now);
+            }
+            case TELEPORT -> { return false; }
         }
         return true;
     }
@@ -312,21 +336,57 @@ public final class SkillRuntime {
     }
 
     public static boolean isDodging(ServerPlayer player) {
-        return timed(player).dodgeUntil > player.level().getGameTime();
+        TimedState state = timed(player);
+        return state.dodgeUntil > player.level().getGameTime() && state.dodgeBlocksRemaining > 0
+            && !data(player).passiveDodge() && data(player).isEnabled(SkillType.DODGE);
+    }
+
+    /** Records every incoming hit attempt so energy regeneration pauses during combat. */
+    public static void recordIncomingDamage(ServerPlayer player) {
+        data(player).recordDodgeDamage(player.level().getGameTime());
+    }
+
+    /**
+     * Resolves the two dodge variants before vanilla applies damage.
+     * The void bypasses both variants; fall and fire are ordinary resistible damage.
+     */
+    public static boolean tryDodgeBlock(ServerPlayer player, float incomingDamage, boolean voidDamage) {
+        if (voidDamage || !Float.isFinite(incomingDamage) || incomingDamage <= 0.0F) return false;
+        PlayerSkillData playerData = data(player);
+        if (!playerData.isEnabled(SkillType.DODGE)) return false;
+        long now = player.level().getGameTime();
+
+        if (playerData.passiveDodge()) {
+            float availableHealth = player.getHealth() + player.getAbsorptionAmount();
+            float cost = incomingDamage >= availableHealth ? 10.0F
+                : incomingDamage < 4.0F ? 3.0F
+                : incomingDamage < 9.0F ? 5.0F : 8.0F;
+            return playerData.consumeDodgeEnergy(cost);
+        }
+
+        TimedState state = timed(player);
+        if (state.dodgeUntil <= now || state.dodgeBlocksRemaining <= 0) return false;
+        state.dodgeBlocksRemaining--;
+        playerData.reduceRemainingCooldown(SkillType.DODGE, now, incomingDamage >= 9.0F ? 30 : 10);
+        if (state.dodgeBlocksRemaining <= 0) state.dodgeUntil = now;
+        return true;
+    }
+
+    public static void toggleDodgeVariant(ServerPlayer player) {
+        PlayerSkillData playerData = data(player);
+        playerData.setPassiveDodge(!playerData.passiveDodge());
+        TimedState state = timed(player);
+        state.dodgeUntil = 0L;
+        state.dodgeBlocksRemaining = 0;
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+            "SkillCraft：闪避模式已切换为" + (playerData.passiveDodge() ? "被动（自动抵挡）" : "主动（按键触发）")));
     }
 
     public static boolean hasAutoRewindInvulnerability(ServerPlayer player) {
         return timed(player).autoInvulnerableUntil > player.level().getGameTime();
     }
 
-    /** Called when a hit is actually avoided during a manually activated dodge. */
-    public static void onDodgeSuccess(ServerPlayer player) {
-        TimedState state = timed(player);
-        int duration = isBalanced(player) ? 120 : 240;
-        int amplifier = isBalanced(player) ? 1 : 2;
-        state.dodgeStrengthUntil = player.level().getGameTime() + duration;
-        player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, duration, amplifier, false, false, true));
-    }
+
 
     /**
      * Handles lethal incoming damage. Only Heal and a live Rewind marker may
@@ -413,6 +473,10 @@ public final class SkillRuntime {
             state.rewindUntil = 0;
         }
 
+        data.tickDodgeEnergy(now);
+        tickThunderZone(player, state, now);
+        tickTeleport(player, state, now);
+
         boolean poweredFlight = isFlightActive(player) && data.hasFlightEnergy() && state.dashTicks <= 0;
         data.tickFlightEnergy(now, poweredFlight);
         if (isFlightActive(player) && !data.hasFlightEnergy() && state.dashTicks <= 0) {
@@ -462,6 +526,8 @@ public final class SkillRuntime {
                 text.append(skill.id()).append(' ').append((remaining + 19) / 20).append("s  ");
             }
         }
+        text.append("Dodge ").append(Math.round(data.dodgeEnergy() * 10.0F) / 10.0F)
+            .append("/10 ").append(data.passiveDodge() ? "[PASSIVE]" : "[ACTIVE]").append("  ");
         text.append("Wing ").append(Math.round(data.flightEnergy() * 10.0F) / 10.0F)
             .append(data.noCooldown() ? "/999" : "/8");
         if (isFlightActive(player)) text.append("  ACTIVE");
@@ -494,6 +560,7 @@ public final class SkillRuntime {
 
     private static final class TimedState {
         long dodgeUntil;
+        int dodgeBlocksRemaining;
         long dodgeStrengthUntil;
         long autoInvulnerableUntil;
         boolean moveForward;
@@ -514,6 +581,130 @@ public final class SkillRuntime {
         int dashTicks;
         Vec3 dashVelocity = Vec3.ZERO;
         RewindSnapshot rewindSnapshot;
+        ThunderZone thunderZone;
+        BlockPos teleportTarget;
+        long teleportCastUntil;
+        long teleportRecoveryUntil;
+    }
+
+    private static final class ThunderZone {
+        final double x, y, z;
+        final long endTick;
+        final UUID id = UUID.randomUUID();
+        final Identifier slowModifierId = Identifier.fromNamespaceAndPath("skillcraft", "thunder_slow_" + id.toString().replace("-", ""));
+        final Map<UUID, LivingEntity> slowedEntities = new HashMap<>();
+        long nextDamageTick;
+
+        ThunderZone(double x, double y, double z, long endTick, long nextDamageTick) {
+            this.x = x; this.y = y; this.z = z;
+            this.endTick = endTick; this.nextDamageTick = nextDamageTick;
+        }
+    }
+
+    private static void tickThunderZone(ServerPlayer owner, TimedState state, long now) {
+        ThunderZone zone = state.thunderZone;
+        if (zone == null) return;
+        if (!owner.isAlive() || !data(owner).isEnabled(SkillType.THUNDER) || now >= zone.endTick
+                || !(owner.level() instanceof ServerLevel level)) {
+            clearThunderZone(state);
+            return;
+        }
+        AABB area = new AABB(zone.x - 7.5, zone.y - 4.0, zone.z - 7.5,
+            zone.x + 7.5, zone.y + 4.0, zone.z + 7.5);
+        Set<UUID> inside = new HashSet<>();
+        boolean damageTick = now >= zone.nextDamageTick;
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area)) {
+            if (target instanceof ServerPlayer playerTarget) {
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 40, 2, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.SPEED, 40, 2, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.HASTE, 40, 2, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 40, 1, false, false, true));
+                continue;
+            }
+            inside.add(target.getUUID());
+            zone.slowedEntities.put(target.getUUID(), target);
+            AttributeInstance movement = target.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (movement != null) {
+                movement.addOrUpdateTransientModifier(new AttributeModifier(
+                    zone.slowModifierId, -0.80, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            }
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0, false, false, true));
+            if (damageTick) target.hurt(level.damageSources().magic(), 4.0F);
+        }
+        for (var entry : new ArrayList<>(zone.slowedEntities.entrySet())) {
+            if (!inside.contains(entry.getKey())) {
+                AttributeInstance movement = entry.getValue().getAttribute(Attributes.MOVEMENT_SPEED);
+                if (movement != null) movement.removeModifier(zone.slowModifierId);
+                zone.slowedEntities.remove(entry.getKey());
+            }
+        }
+        if (damageTick) zone.nextDamageTick = now + 20L;
+    }
+
+    private static void clearThunderZone(TimedState state) {
+        ThunderZone zone = state.thunderZone;
+        if (zone == null) return;
+        for (LivingEntity entity : zone.slowedEntities.values()) {
+            AttributeInstance movement = entity.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (movement != null) movement.removeModifier(zone.slowModifierId);
+        }
+        zone.slowedEntities.clear();
+        state.thunderZone = null;
+    }
+
+    /** Starts a self-selected, server-validated teleport cast to a block within a 50x50 horizontal square. */
+    public static boolean beginTeleport(ServerPlayer player, BlockPos selectedBlock) {
+        PlayerSkillData playerData = data(player);
+        TimedState state = timed(player);
+        long now = player.level().getGameTime();
+        if (!playerData.canActivate(SkillType.TELEPORT, now) || state.teleportCastUntil > now
+                || state.teleportRecoveryUntil > now) return false;
+        BlockPos origin = player.blockPosition();
+        if (Math.abs(selectedBlock.getX() - origin.getX()) > 25
+                || Math.abs(selectedBlock.getZ() - origin.getZ()) > 25
+                || !player.level().hasChunkAt(selectedBlock)) return false;
+        if (!(player.level() instanceof ServerLevel level)) return false;
+        BlockPos landing = findSafeLanding(level, selectedBlock);
+        if (landing == null || !playerData.beginCooldownTicks(SkillType.TELEPORT, now, 1900)) return false;
+        state.teleportTarget = landing;
+        state.teleportCastUntil = now + 60L;
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：传送蓄力中（3 秒）"));
+        return true;
+    }
+
+    private static BlockPos findSafeLanding(ServerLevel level, BlockPos selected) {
+        BlockPos base = selected.above();
+        for (int offset = 0; offset <= 3; offset++) {
+            BlockPos feet = base.above(offset);
+            BlockPos head = feet.above();
+            BlockPos floor = feet.below();
+            if (!level.hasChunkAt(feet) || !level.hasChunkAt(head)) continue;
+            if (level.getWorldBorder().isWithinBounds(feet)
+                    && level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
+                    && level.getBlockState(head).getCollisionShape(level, head).isEmpty()
+                    && !level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) {
+                return feet;
+            }
+        }
+        return null;
+    }
+
+    private static void tickTeleport(ServerPlayer player, TimedState state, long now) {
+        if (state.teleportCastUntil <= 0L || now < state.teleportCastUntil) return;
+        BlockPos target = state.teleportTarget;
+        state.teleportCastUntil = 0L;
+        state.teleportTarget = null;
+        state.teleportRecoveryUntil = now + 60L;
+        if (target != null && player.isAlive() && data(player).isEnabled(SkillType.TELEPORT)
+                && player.level() instanceof ServerLevel level
+                && level.hasChunkAt(target)
+                && level.getBlockState(target).getCollisionShape(level, target).isEmpty()
+                && level.getBlockState(target.above()).getCollisionShape(level, target.above()).isEmpty()) {
+            player.teleportTo(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：传送完成"));
+        } else {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：目的地已不安全，传送取消"));
+        }
     }
 
     private record RewindSnapshot(float health, List<MobEffectInstance> effects,
