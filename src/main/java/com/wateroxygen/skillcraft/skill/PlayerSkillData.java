@@ -23,6 +23,7 @@ public final class PlayerSkillData {
     private final Map<SkillType, Long> cooldownEndsAt = new EnumMap<>(SkillType.class);
 
     private SkillMode skillMode = SkillMode.BALANCED;
+    private boolean noCooldown = false;
     private float flightEnergy = MAX_FLIGHT_ENERGY;
     private long lastFlightTick = Long.MIN_VALUE;
     private long lastFlightUseTick = Long.MIN_VALUE;
@@ -42,6 +43,14 @@ public final class PlayerSkillData {
         skillMode = Objects.requireNonNull(mode);
     }
 
+    public boolean noCooldown() {
+        return noCooldown;
+    }
+
+    public void setNoCooldown(boolean enabled) {
+        noCooldown = enabled;
+    }
+
     public boolean isEnabled(SkillType skill) {
         return Boolean.TRUE.equals(enabled.get(Objects.requireNonNull(skill)));
     }
@@ -56,7 +65,7 @@ public final class PlayerSkillData {
 
     public boolean canActivate(SkillType skill, long gameTime) {
         Objects.requireNonNull(skill);
-        return isEnabled(skill) && gameTime >= cooldownEndsAt.getOrDefault(skill, 0L);
+        return isEnabled(skill) && (noCooldown || gameTime >= cooldownEndsAt.getOrDefault(skill, 0L));
     }
 
     public boolean beginCooldown(SkillType skill, long gameTime) {
@@ -71,11 +80,12 @@ public final class PlayerSkillData {
     public boolean beginCooldownTicks(SkillType skill, long gameTime, int durationTicks) {
         Objects.requireNonNull(skill);
         if (!canActivate(skill, gameTime) || durationTicks < 0) return false;
-        cooldownEndsAt.put(skill, gameTime + durationTicks);
+        cooldownEndsAt.put(skill, noCooldown ? gameTime : gameTime + durationTicks);
         return true;
     }
 
     public int remainingCooldownTicks(SkillType skill, long gameTime) {
+        if (noCooldown) return 0;
         long remaining = cooldownEndsAt.getOrDefault(Objects.requireNonNull(skill), 0L) - gameTime;
         return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, remaining));
     }
@@ -130,6 +140,7 @@ public final class PlayerSkillData {
             tag.putLong("cooldown_" + skill.id(), cooldownEndsAt.getOrDefault(skill, 0L));
         }
         tag.putString("skill_mode", skillMode.name().toLowerCase(java.util.Locale.ROOT));
+        tag.putBoolean("no_cooldown", noCooldown);
         tag.putFloat("flight_energy", flightEnergy);
         tag.putLong("last_flight_use_tick", lastFlightUseTick);
         return tag;
@@ -145,6 +156,7 @@ public final class PlayerSkillData {
         } catch (IllegalArgumentException ignored) {
             skillMode = SkillMode.BALANCED;
         }
+        noCooldown = tag.getBooleanOr("no_cooldown", false);
         setFlightEnergy(tag.getFloatOr("flight_energy", MAX_FLIGHT_ENERGY));
         lastFlightUseTick = tag.getLongOr("last_flight_use_tick", Long.MIN_VALUE);
     }
