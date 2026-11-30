@@ -53,8 +53,9 @@ public final class SkillCraft {
 
     private void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            if (SkillRuntime.isDodging(player)) {
-                SkillRuntime.onDodgeSuccess(player);
+            SkillRuntime.recordIncomingDamage(player);
+            if (SkillRuntime.tryDodgeBlock(player, event.getAmount(),
+                    "outOfWorld".equals(event.getSource().getMsgId()))) {
                 event.setCanceled(true);
                 return;
             }
