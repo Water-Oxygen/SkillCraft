@@ -472,7 +472,7 @@ public final class SkillRuntime {
             state.dodgeStrengthUntil = 0L;
         }
         if (state.invisibilityUntil > 0 && now >= state.invisibilityUntil) {
-            clearInvisibility(player);
+            clearInvisibility(player, state);
             state.invisibilityUntil = 0;
         }
         if (state.rewindSnapshot != null && now >= state.rewindUntil) {
