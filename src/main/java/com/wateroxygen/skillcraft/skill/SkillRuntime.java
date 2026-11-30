@@ -544,7 +544,7 @@ public final class SkillRuntime {
     public static void onPlayerAttack(ServerPlayer player) {
         TimedState state = timed(player);
         if (state.invisibilityUntil > 0 || player.hasEffect(MobEffects.INVISIBILITY)) {
-            clearInvisibility(player);
+            clearInvisibility(player, state);
             state.invisibilityUntil = 0;
         }
         if (state.dodgeStrengthUntil > 0L) {
