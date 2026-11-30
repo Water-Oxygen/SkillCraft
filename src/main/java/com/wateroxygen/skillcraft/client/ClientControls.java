@@ -72,10 +72,16 @@ public final class ClientControls {
             sendIfPressed(SHIELD, "use:shield");
             sendIfPressed(REWIND, "use:rewind");
             sendIfPressed(THUNDER, "use:thunder");
-            if (TELEPORT.consumeClick() && minecraft.hitResult instanceof BlockHitResult blockHit) {
-                var pos = blockHit.getBlockPos();
-                ClientPacketDistributor.sendToServer(new SkillActionPayload(
-                    "teleport:" + pos.getX() + "," + pos.getY() + "," + pos.getZ()));
+            if (TELEPORT.consumeClick()) {
+                var target = minecraft.player.pick(50.0D, 1.0F, false);
+                if (target instanceof BlockHitResult blockHit) {
+                    var pos = blockHit.getBlockPos();
+                    ClientPacketDistributor.sendToServer(new SkillActionPayload(
+                        "teleport:" + pos.getX() + "," + pos.getY() + "," + pos.getZ()));
+                } else {
+                    minecraft.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("传送：请瞄准 50×50 范围内可见的方块"), true);
+                }
             }
             if (SETTINGS.consumeClick()) {
                 minecraft.gui.setScreen(new SkillSettingsScreen());
