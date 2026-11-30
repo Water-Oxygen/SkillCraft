@@ -241,7 +241,7 @@ public final class SkillRuntime {
             case THUNDER -> {
                 if (!beginSkillCooldown(player, skill, now)) return false;
                 clearThunderZone(state);
-                state.thunderZone = new ThunderZone(player.getX(), player.getY(), player.getZ(), now + 600L, now);
+                state.thunderZone = new ThunderZone(player.getX(), player.getY(), player.getZ(), now + 601L, now + 20L);
             }
             case TELEPORT -> { return false; }
         }
