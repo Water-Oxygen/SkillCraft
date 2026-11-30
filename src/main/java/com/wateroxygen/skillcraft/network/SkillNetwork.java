@@ -22,6 +22,10 @@ public final class SkillNetwork {
         if (!(context.player() instanceof ServerPlayer player)) return;
         String[] parts = payload.action().split(":", 2);
         if (parts.length != 2) return;
+        if (parts[0].equals("cooldown")) {
+            if (parts[1].equals("toggle")) SkillRuntime.toggleNoCooldown(player);
+            return;
+        }
         if (parts[0].equals("mode")) {
             if (parts[1].equals("toggle")) {
                 SkillRuntime.setSkillMode(player,
