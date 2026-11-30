@@ -52,8 +52,15 @@ public final class SkillCraft {
     }
 
     private void onIncomingDamage(LivingIncomingDamageEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && SkillRuntime.isDodging(player)) {
-            event.setCanceled(true);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (SkillRuntime.isDodging(player)) {
+                if (player.level().getGameTime() > 0L) SkillRuntime.onDodgeSuccess(player);
+                event.setCanceled(true);
+                return;
+            }
+            if (SkillRuntime.tryAutoSave(player, event.getAmount())) {
+                event.setCanceled(true);
+            }
         }
     }
 
