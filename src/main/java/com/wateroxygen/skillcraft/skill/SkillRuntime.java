@@ -51,6 +51,45 @@ public final class SkillRuntime {
         return data(player).isEnabled(skill);
     }
 
+    public static SkillMode skillMode(ServerPlayer player) {
+        return data(player).skillMode();
+    }
+
+    public static void setSkillMode(ServerPlayer player, String modeId) {
+        try {
+            data(player).setSkillMode(SkillMode.byId(modeId));
+            player.getPersistentData().put("skillcraft", data(player).save());
+            String label = data(player).skillMode() == SkillMode.BALANCED ? "平衡版" : "超标版";
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal("SkillCraft：已切换为" + label), true);
+        } catch (IllegalArgumentException ignored) {
+            // Ignore unsupported mode identifiers from clients.
+        }
+    }
+
+    private static boolean isBalanced(ServerPlayer player) {
+        return skillMode(player) == SkillMode.BALANCED;
+    }
+
+    private static int cooldownTicks(ServerPlayer player, SkillType skill) {
+        if (!isBalanced(player)) return skill.cooldownTicks();
+        return switch (skill) {
+            case DODGE -> 300;       // 15 seconds
+            case HEAL -> 500;        // 25 seconds
+            case INVISIBILITY -> 600;// 30 seconds
+            case SHIELD -> 800;      // 40 seconds
+            case REWIND -> 1200;     // 60 seconds
+            case FLIGHT_WING -> 0;
+        };
+    }
+
+    private static boolean beginSkillCooldown(ServerPlayer player, SkillType skill, long now) {
+        return data(player).beginCooldownTicks(skill, now, cooldownTicks(player, skill));
+    }
+
+    private static boolean beginAutomaticCooldown(ServerPlayer player, SkillType skill, long now) {
+        return data(player).beginCooldownTicks(skill, now, cooldownTicks(player, skill) * 2);
+    }
+
     public static void setEnabled(ServerPlayer player, SkillType skill, boolean enabled) {
         data(player).setEnabled(skill, enabled);
         if (!enabled && skill == SkillType.INVISIBILITY) {
@@ -103,13 +142,13 @@ public final class SkillRuntime {
             state.rewindSnapshot.restore(player);
             state.rewindSnapshot = null;
             state.rewindUntil = 0L;
-            return data.beginCooldown(skill, now);
+            return beginSkillCooldown(player, skill, now);
         }
         if (!data.canActivate(skill, now)) return false;
 
         switch (skill) {
             case DODGE -> {
-                if (!data.beginCooldown(skill, now)) return false;
+                if (!beginSkillCooldown(player, skill, now)) return false;
                 Vec3 forward = new Vec3(-Math.sin(player.getYRot() * Math.PI / 180.0), 0.0,
                     Math.cos(player.getYRot() * Math.PI / 180.0));
                 Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
@@ -121,32 +160,34 @@ public final class SkillRuntime {
                 if (direction.lengthSqr() < 1.0E-5) direction = forward;
                 direction = direction.normalize();
                 player.setDeltaMovement(player.getDeltaMovement().add(direction.scale(1.05)).add(0.0, 0.18, 0.0));
-                state.dodgeUntil = now + 36L;
+                state.dodgeUntil = now + (isBalanced(player) ? 20L : 36L);
             }
             case HEAL -> {
                 if (!data.beginCooldown(skill, now)) return false;
-                player.heal(10.0F);
+                player.heal(isBalanced(player) ? 6.0F : 10.0F);
             }
             case INVISIBILITY -> {
                 if (!data.beginCooldown(skill, now)) return false;
-                state.invisibilityUntil = now + 200L;
-                player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 200, 0, false, false, true));
+                int invisibilityDuration = isBalanced(player) ? 140 : 200;
+                state.invisibilityUntil = now + invisibilityDuration;
+                player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, invisibilityDuration, 0, false, false, true));
                 AttributeInstance movement = player.getAttribute(Attributes.MOVEMENT_SPEED);
                 if (movement != null) {
                     movement.addOrUpdateTransientModifier(new AttributeModifier(
                         Identifier.fromNamespaceAndPath("skillcraft", "invisibility_speed"),
-                        0.25,
+                        isBalanced(player) ? 0.15 : 0.25,
                         AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
                     ));
                 }
             }
             case SHIELD -> {
                 if (!data.beginCooldown(skill, now)) return false;
-                player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 600, 3, false, true, true));
+                player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION,
+                    isBalanced(player) ? 300 : 600, isBalanced(player) ? 1 : 3, false, true, true));
             }
             case REWIND -> {
                 state.rewindSnapshot = RewindSnapshot.capture(player);
-                state.rewindUntil = now + 600L;
+                state.rewindUntil = now + (isBalanced(player) ? 400L : 600L);
             }
             case FLIGHT_WING -> {
                 if (state.flightActive) {
@@ -245,9 +286,9 @@ public final class SkillRuntime {
     public static boolean dashFlight(ServerPlayer player) {
         TimedState state = timed(player);
         if (!isFlightActive(player) || state.dashTicks > 0) return false;
-        if (!data(player).consumeFlightEnergy(5.0F, player.level().getGameTime())) return false;
-        state.dashVelocity = player.getLookAngle().normalize().scale(1.4);
-        state.dashTicks = 13;
+        if (!data(player).consumeFlightEnergy(isBalanced(player) ? 6.0F : 5.0F, player.level().getGameTime())) return false;
+        state.dashVelocity = player.getLookAngle().normalize().scale(isBalanced(player) ? 1.1 : 1.4);
+        state.dashTicks = isBalanced(player) ? 10 : 13;
         return true;
     }
 
@@ -262,8 +303,10 @@ public final class SkillRuntime {
     /** Called when a hit is actually avoided during a manually activated dodge. */
     public static void onDodgeSuccess(ServerPlayer player) {
         TimedState state = timed(player);
-        state.dodgeStrengthUntil = player.level().getGameTime() + 240L;
-        player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 240, 2, false, false, true));
+        int duration = isBalanced(player) ? 120 : 240;
+        int amplifier = isBalanced(player) ? 1 : 2;
+        state.dodgeStrengthUntil = player.level().getGameTime() + duration;
+        player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, duration, amplifier, false, false, true));
     }
 
     /**
@@ -281,18 +324,18 @@ public final class SkillRuntime {
         // A marked Rewind takes priority and restores position only: no health or effects.
         if (state.rewindSnapshot != null && now <= state.rewindUntil
                 && skillData.canActivate(SkillType.REWIND, now)) {
-            if (!skillData.beginCooldown(SkillType.REWIND, now, 2)) return false;
+            if (!beginAutomaticCooldown(player, SkillType.REWIND, now)) return false;
             state.rewindSnapshot.restorePosition(player);
             state.rewindSnapshot = null;
             state.rewindUntil = 0L;
-            state.autoInvulnerableUntil = now + 30L;
+            state.autoInvulnerableUntil = now + (isBalanced(player) ? 20L : 30L);
             return true;
         }
 
         // Automatic Heal restores half of its normal 10 health points.
         if (skillData.canActivate(SkillType.HEAL, now)
-                && skillData.beginCooldown(SkillType.HEAL, now, 2)) {
-            player.heal(5.0F);
+                && beginAutomaticCooldown(player, SkillType.HEAL, now)) {
+            player.heal((isBalanced(player) ? 6.0F : 10.0F) / 2.0F);
             return true;
         }
         return false;
@@ -361,11 +404,11 @@ public final class SkillRuntime {
             if (state.flightBackward) input = input.subtract(forward);
             if (state.flightRight) input = input.add(right);
             if (state.flightLeft) input = input.subtract(right);
-            if (input.lengthSqr() > 1.0E-5) input = input.normalize().scale(0.18);
+            if (input.lengthSqr() > 1.0E-5) input = input.normalize().scale(isBalanced(player) ? 0.13 : 0.18);
 
             Vec3 velocity = player.getDeltaMovement();
             Vec3 horizontal = new Vec3(velocity.x * 0.82 + input.x, 0.0, velocity.z * 0.82 + input.z);
-            double maxHorizontal = 0.62; // approximately 2.2x sprint movement
+            double maxHorizontal = isBalanced(player) ? 0.45 : 0.62; // balanced: ~1.6x sprint; overpowered: ~2.2x
             if (horizontal.length() > maxHorizontal) horizontal = horizontal.normalize().scale(maxHorizontal);
             // WASD remains available during descent; only holding jump applies lift.
             double vertical = state.flightJump ? Math.min(0.18, velocity.y + 0.12) : velocity.y;
@@ -385,7 +428,7 @@ public final class SkillRuntime {
     }
 
     private static String buildHudStatus(ServerPlayer player, PlayerSkillData data, long now) {
-        StringBuilder text = new StringBuilder("SkillCraft  ");
+        StringBuilder text = new StringBuilder("SkillCraft [" + (data.skillMode() == SkillMode.BALANCED ? "BALANCED" : "OVERPOWERED") + "]  ");
         for (SkillType skill : SkillType.values()) {
             int remaining = data.remainingCooldownTicks(skill, now);
             if (remaining > 0) {
