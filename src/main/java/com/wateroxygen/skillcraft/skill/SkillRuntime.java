@@ -124,7 +124,7 @@ public final class SkillRuntime {
                 state.dodgeUntil = 0L;
                 state.dodgeBlocksRemaining = 0;
             } else if (skill == SkillType.INVISIBILITY) {
-                clearInvisibility(player);
+                clearInvisibility(player, state);
                 state.invisibilityUntil = 0L;
             } else if (skill == SkillType.REWIND) {
                 state.rewindSnapshot = null;
@@ -178,7 +178,7 @@ public final class SkillRuntime {
         TimedState state = timed(player);
         // Rewind is a two-step ability: its second activation restores the marker
         // even though the post-restore cooldown has already been started.
-        if (skill == SkillType.REWIND && state.rewindSnapshot != null) {
+        if (skill == SkillType.REWIND && data.isEnabled(SkillType.REWIND) && state.rewindSnapshot != null) {
             if (now > state.rewindUntil) {
                 state.rewindSnapshot = null;
                 state.rewindUntil = 0L;
@@ -209,6 +209,8 @@ public final class SkillRuntime {
             case INVISIBILITY -> {
                 if (!beginSkillCooldown(player, skill, now)) return false;
                 int invisibilityDuration = isBalanced(player) ? 140 : 200;
+                state.priorInvisibility = player.getEffect(MobEffects.INVISIBILITY) == null
+                    ? null : new MobEffectInstance(player.getEffect(MobEffects.INVISIBILITY));
                 state.invisibilityUntil = now + invisibilityDuration;
                 player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, invisibilityDuration, 0, false, false, true));
                 AttributeInstance movement = player.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -575,8 +577,12 @@ public final class SkillRuntime {
         }
     }
 
-    private static void clearInvisibility(ServerPlayer player) {
+    private static void clearInvisibility(ServerPlayer player, TimedState state) {
         player.removeEffect(MobEffects.INVISIBILITY);
+        if (state.priorInvisibility != null && state.priorInvisibility.getDuration() > 0) {
+            player.addEffect(new MobEffectInstance(state.priorInvisibility));
+        }
+        state.priorInvisibility = null;
         AttributeInstance movement = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (movement != null) {
             movement.removeModifier(Identifier.fromNamespaceAndPath("skillcraft", "invisibility_speed"));
@@ -593,6 +599,7 @@ public final class SkillRuntime {
         boolean moveLeft;
         boolean moveRight;
         long invisibilityUntil;
+        MobEffectInstance priorInvisibility;
         long rewindUntil;
         boolean flightActive;
         boolean flightJump;
