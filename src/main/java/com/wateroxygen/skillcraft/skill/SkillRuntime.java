@@ -252,8 +252,11 @@ public final class SkillRuntime {
     }
 
     public static boolean isDodging(ServerPlayer player) {
-        TimedState state = timed(player);
-        return state.dodgeUntil > player.level().getGameTime() || state.autoInvulnerableUntil > player.level().getGameTime();
+        return timed(player).dodgeUntil > player.level().getGameTime();
+    }
+
+    public static boolean hasAutoRewindInvulnerability(ServerPlayer player) {
+        return timed(player).autoInvulnerableUntil > player.level().getGameTime();
     }
 
     /** Called when a hit is actually avoided during a manually activated dodge. */
@@ -305,6 +308,10 @@ public final class SkillRuntime {
 
     public static void setFlightInput(ServerPlayer player, boolean jump, boolean forward, boolean backward, boolean left, boolean right) {
         TimedState state = timed(player);
+        state.moveForward = forward;
+        state.moveBackward = backward;
+        state.moveLeft = left;
+        state.moveRight = right;
         if (!isFlightActive(player)) {
             state.flightJump = false;
             state.flightForward = false;
@@ -313,11 +320,7 @@ public final class SkillRuntime {
             state.flightRight = false;
             return;
         }
-        state.moveForward = forward;
-        state.moveBackward = backward;
-        state.moveLeft = left;
-        state.moveRight = right;
-        state.flightJump = isFlightActive(player) && jump;
+        state.flightJump = jump;
         if (!isFlightActive(player)) {
             state.flightForward = false;
             state.flightBackward = false;
