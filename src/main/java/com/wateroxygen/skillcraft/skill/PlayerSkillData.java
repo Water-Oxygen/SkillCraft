@@ -15,6 +15,7 @@ import net.minecraft.nbt.CompoundTag;
  */
 public final class PlayerSkillData {
     public static final float MAX_FLIGHT_ENERGY = 8.0F;
+    public static final float MAX_DODGE_ENERGY = 10.0F;
     private static final float FLIGHT_DRAIN_PER_TICK = 1.0F / 20.0F;
     private static final float FLIGHT_REGEN_PER_TICK = 0.4F / 20.0F;
     private static final long REGEN_DELAY_TICKS = 50L;
@@ -27,6 +28,9 @@ public final class PlayerSkillData {
     private float flightEnergy = MAX_FLIGHT_ENERGY;
     private long lastFlightTick = Long.MIN_VALUE;
     private long lastFlightUseTick = Long.MIN_VALUE;
+    private float dodgeEnergy = MAX_DODGE_ENERGY;
+    private long lastDodgeDamageTick = Long.MIN_VALUE;
+    private boolean passiveDodge = false;
 
     public PlayerSkillData() {
         for (SkillType skill : SkillType.values()) {
@@ -49,6 +53,29 @@ public final class PlayerSkillData {
 
     public void setNoCooldown(boolean enabled) {
         noCooldown = enabled;
+    }
+
+    public float dodgeEnergy() { return dodgeEnergy; }
+
+    public boolean passiveDodge() { return passiveDodge; }
+
+    public void setPassiveDodge(boolean value) { passiveDodge = value; }
+
+    public boolean consumeDodgeEnergy(float amount) {
+        if (!Float.isFinite(amount) || amount < 0.0F || dodgeEnergy + 1.0E-5F < amount) return false;
+        dodgeEnergy = Math.max(0.0F, dodgeEnergy - amount);
+        return true;
+    }
+
+    public void recordDodgeDamage(long gameTime) {
+        lastDodgeDamageTick = gameTime;
+    }
+
+    /** Regenerates 0.25 energy per second after five seconds without incoming damage. */
+    public void tickDodgeEnergy(long gameTime) {
+        if (lastDodgeDamageTick == Long.MIN_VALUE || gameTime - lastDodgeDamageTick >= 100L) {
+            dodgeEnergy = Math.min(MAX_DODGE_ENERGY, dodgeEnergy + 0.25F / 20.0F);
+        }
     }
 
     public boolean isEnabled(SkillType skill) {
@@ -82,6 +109,12 @@ public final class PlayerSkillData {
         if (!canActivate(skill, gameTime) || durationTicks < 0) return false;
         cooldownEndsAt.put(skill, noCooldown ? gameTime : gameTime + durationTicks);
         return true;
+    }
+
+    public void reduceRemainingCooldown(SkillType skill, long gameTime, int ticks) {
+        if (noCooldown || ticks <= 0) return;
+        long remaining = Math.max(0L, cooldownEndsAt.getOrDefault(skill, 0L) - gameTime);
+        cooldownEndsAt.put(skill, gameTime + Math.max(0L, remaining - ticks));
     }
 
     public int remainingCooldownTicks(SkillType skill, long gameTime) {
@@ -145,6 +178,9 @@ public final class PlayerSkillData {
         tag.putBoolean("no_cooldown", noCooldown);
         tag.putFloat("flight_energy", flightEnergy);
         tag.putLong("last_flight_use_tick", lastFlightUseTick);
+        tag.putFloat("dodge_energy", dodgeEnergy);
+        tag.putLong("last_dodge_damage_tick", lastDodgeDamageTick);
+        tag.putBoolean("passive_dodge", passiveDodge);
         return tag;
     }
 
@@ -161,6 +197,13 @@ public final class PlayerSkillData {
         noCooldown = tag.getBooleanOr("no_cooldown", false);
         setFlightEnergy(tag.getFloatOr("flight_energy", MAX_FLIGHT_ENERGY));
         lastFlightUseTick = tag.getLongOr("last_flight_use_tick", Long.MIN_VALUE);
+        setDodgeEnergy(tag.getFloatOr("dodge_energy", MAX_DODGE_ENERGY));
+        lastDodgeDamageTick = tag.getLongOr("last_dodge_damage_tick", Long.MIN_VALUE);
+        passiveDodge = tag.getBooleanOr("passive_dodge", false);
+    }
+
+    public void setDodgeEnergy(float value) {
+        if (Float.isFinite(value)) dodgeEnergy = Math.max(0.0F, Math.min(MAX_DODGE_ENERGY, value));
     }
 
     public void setFlightEnergy(float value) {

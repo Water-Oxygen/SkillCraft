@@ -13,6 +13,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.world.phys.BlockHitResult;
 
 /** Client-only controls. Defaults can be rebound in Minecraft's Controls menu. */
 @EventBusSubscriber(modid = "skillcraft", value = Dist.CLIENT)
@@ -28,6 +29,8 @@ public final class ClientControls {
     private static final KeyMapping REWIND = new KeyMapping("key.skillcraft.rewind", InputConstants.KEY_N, CATEGORY);
     private static final KeyMapping SETTINGS = new KeyMapping("key.skillcraft.settings", InputConstants.KEY_G, CATEGORY);
     private static final KeyMapping FLIGHT_DASH = new KeyMapping("key.skillcraft.flight_dash", InputConstants.KEY_R, CATEGORY);
+    private static final KeyMapping THUNDER = new KeyMapping("key.skillcraft.thunder", InputConstants.KEY_M, CATEGORY);
+    private static final KeyMapping TELEPORT = new KeyMapping("key.skillcraft.teleport", InputConstants.KEY_P, CATEGORY);
 
     private static FlightInputPayload lastFlightInput = new FlightInputPayload(false, false, false, false, false);
 
@@ -44,6 +47,8 @@ public final class ClientControls {
         event.register(REWIND);
         event.register(SETTINGS);
         event.register(FLIGHT_DASH);
+        event.register(THUNDER);
+        event.register(TELEPORT);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientControls::onClientTick);
     }
 
@@ -66,6 +71,15 @@ public final class ClientControls {
             sendIfPressed(INVISIBILITY, "use:invisibility");
             sendIfPressed(SHIELD, "use:shield");
             sendIfPressed(REWIND, "use:rewind");
+            sendIfPressed(THUNDER, "use:thunder");
+            if (TELEPORT.consumeClick()) {
+                var target = minecraft.player.pick(50.0D, 1.0F, false);
+                if (target instanceof BlockHitResult blockHit) {
+                    var pos = blockHit.getBlockPos();
+                    ClientPacketDistributor.sendToServer(new SkillActionPayload(
+                        "teleport:" + pos.getX() + "," + pos.getY() + "," + pos.getZ()));
+                }
+            }
             if (SETTINGS.consumeClick()) {
                 minecraft.gui.setScreen(new SkillSettingsScreen());
             }

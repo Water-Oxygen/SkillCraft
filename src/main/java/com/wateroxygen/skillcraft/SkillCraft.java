@@ -40,6 +40,7 @@ public final class SkillCraft {
         NeoForge.EVENT_BUS.addListener(this::onLivingDeath);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(this::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(this::onItemToss);
         LOGGER.info("SkillCraft {} initialized", "0.1.0");
     }
@@ -53,8 +54,9 @@ public final class SkillCraft {
 
     private void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            if (SkillRuntime.isDodging(player)) {
-                SkillRuntime.onDodgeSuccess(player);
+            SkillRuntime.recordIncomingDamage(player);
+            if (SkillRuntime.tryDodgeBlock(player, event.getAmount(),
+                    "outOfWorld".equals(event.getSource().getMsgId()))) {
                 event.setCanceled(true);
                 return;
             }
@@ -82,7 +84,14 @@ public final class SkillCraft {
 
     private void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            SkillRuntime.onPlayerRespawn(player);
             SkillRuntime.ensureFlightWing(player);
+        }
+    }
+
+    private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SkillRuntime.onPlayerLogout(player);
         }
     }
 

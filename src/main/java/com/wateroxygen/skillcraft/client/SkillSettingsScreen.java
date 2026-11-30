@@ -17,9 +17,9 @@ public final class SkillSettingsScreen extends Screen {
 
     @Override
     protected void init() {
-        int buttonWidth = 190;
+        int buttonWidth = 220;
         int left = (this.width - buttonWidth) / 2;
-        int top = Math.max(24, (this.height - 230) / 2);
+        int top = Math.max(8, (this.height - 290) / 2);
         addRenderableWidget(Button.builder(
             Component.literal("Switch Balance / Overpowered Mode"),
             button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("mode:toggle"))
@@ -27,20 +27,24 @@ public final class SkillSettingsScreen extends Screen {
         addRenderableWidget(Button.builder(
             Component.literal("Toggle No Cooldown Mode"),
             button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("cooldown:toggle"))
-        ).bounds(left, top + 25, buttonWidth, 20).build());
-        int row = 2;
+        ).bounds(left, top + 22, buttonWidth, 18).build());
+        addRenderableWidget(Button.builder(
+            Component.literal("Switch Dodge Variant (Active / Passive)"),
+            button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("dodge:variant"))
+        ).bounds(left, top + 44, buttonWidth, 18).build());
+        int row = 3;
         for (SkillType skill : SkillType.values()) {
             final String id = skill.id();
             addRenderableWidget(Button.builder(
                 Component.literal("Toggle: " + id),
                 button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("toggle:" + id))
-            ).bounds(left, top + row * 25, buttonWidth, 20).build());
+            ).bounds(left, top + row * 22, buttonWidth, 18).build());
             row++;
         }
         addRenderableWidget(Button.builder(
             Component.literal("Done"),
             button -> onClose()
-        ).bounds(left, top + row * 25 + 5, buttonWidth, 20).build());
+        ).bounds(left, top + row * 22 + 4, buttonWidth, 18).build());
     }
 
     @Override
