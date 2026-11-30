@@ -72,11 +72,16 @@ public final class SkillRuntime {
 
     public static void toggleNoCooldown(ServerPlayer player) {
         PlayerSkillData playerData = data(player);
+        if (!playerData.noCooldown() && !player.hasPermissions(2)) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                "SkillCraft：无冷却模式仅能在开启作弊或拥有管理员权限的世界中使用"));
+            return;
+        }
         playerData.setNoCooldown(!playerData.noCooldown());
         player.getPersistentData().put("skillcraft", playerData.save());
         player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
             "SkillCraft：无冷却模式已" + (playerData.noCooldown() ? "开启" : "关闭")
-            + "（飞行能量消耗仍然生效）"));
+            + "（飞行能量锁定为 999）"));
     }
 
     private static boolean isBalanced(ServerPlayer player) {
@@ -389,6 +394,11 @@ public final class SkillRuntime {
         long now = player.level().getGameTime();
         TimedState state = timed(player);
         PlayerSkillData data = data(player);
+        if (data.noCooldown() && !player.hasPermissions(2)) {
+            data.setNoCooldown(false);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                "SkillCraft：当前世界未启用作弊权限，无冷却模式已自动关闭"));
+        }
 
         if (state.dodgeStrengthUntil > 0 && now >= state.dodgeStrengthUntil) {
             state.dodgeStrengthUntil = 0L;
@@ -451,7 +461,8 @@ public final class SkillRuntime {
                 text.append(skill.id()).append(' ').append((remaining + 19) / 20).append("s  ");
             }
         }
-        text.append("Wing ").append(Math.round(data.flightEnergy() * 10.0F) / 10.0F).append("/8");
+        text.append("Wing ").append(Math.round(data.flightEnergy() * 10.0F) / 10.0F)
+            .append(data.noCooldown() ? "/999" : "/8");
         if (isFlightActive(player)) text.append("  ACTIVE");
         return text.toString();
     }
