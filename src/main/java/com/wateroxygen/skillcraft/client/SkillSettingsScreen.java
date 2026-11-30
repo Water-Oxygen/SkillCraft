@@ -19,8 +19,12 @@ public final class SkillSettingsScreen extends Screen {
     protected void init() {
         int buttonWidth = 190;
         int left = (this.width - buttonWidth) / 2;
-        int top = Math.max(28, (this.height - 190) / 2);
-        int row = 0;
+        int top = Math.max(24, (this.height - 230) / 2);
+        addRenderableWidget(Button.builder(
+            Component.literal("Switch Balance / Overpowered Mode"),
+            button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("mode:toggle"))
+        ).bounds(left, top, buttonWidth, 20).build());
+        int row = 1;
         for (SkillType skill : SkillType.values()) {
             final String id = skill.id();
             addRenderableWidget(Button.builder(
