@@ -286,11 +286,9 @@ public final class SkillRuntime {
             state.rewindUntil = 0;
         }
 
-        boolean hasFlightInput = state.flightJump || state.flightForward || state.flightBackward
-            || state.flightLeft || state.flightRight;
-        boolean poweredFlight = isFlightActive(player) && data.hasFlightEnergy();
+        boolean poweredFlight = isFlightActive(player) && data.hasFlightEnergy() && state.dashTicks <= 0;
         data.tickFlightEnergy(now, poweredFlight);
-        if (isFlightActive(player) && !data.hasFlightEnergy()) {
+        if (isFlightActive(player) && !data.hasFlightEnergy() && state.dashTicks <= 0) {
             stopFlight(player, state);
         }
         if (state.dashTicks > 0 && isFlightActive(player)) {
