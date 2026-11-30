@@ -51,11 +51,14 @@ public final class PlayerSkillData {
     }
 
     public boolean beginCooldown(SkillType skill, long gameTime) {
+        return beginCooldown(skill, gameTime, 1);
+    }
+
+    /** Starts the normal cooldown multiplied for automatic emergency activation. */
+    public boolean beginCooldown(SkillType skill, long gameTime, int multiplier) {
         Objects.requireNonNull(skill);
-        if (!canActivate(skill, gameTime)) {
-            return false;
-        }
-        cooldownEndsAt.put(skill, gameTime + skill.cooldownTicks());
+        if (!canActivate(skill, gameTime) || multiplier < 1) return false;
+        cooldownEndsAt.put(skill, gameTime + (long) skill.cooldownTicks() * multiplier);
         return true;
     }
 
