@@ -321,13 +321,6 @@ public final class SkillRuntime {
             return;
         }
         state.flightJump = jump;
-        if (!isFlightActive(player)) {
-            state.flightForward = false;
-            state.flightBackward = false;
-            state.flightLeft = false;
-            state.flightRight = false;
-            return;
-        }
         state.flightForward = forward;
         state.flightBackward = backward;
         state.flightLeft = left;
