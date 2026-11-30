@@ -163,7 +163,7 @@ public final class SkillRuntime {
                 state.dodgeUntil = now + (isBalanced(player) ? 20L : 36L);
             }
             case HEAL -> {
-                if (!data.beginCooldown(skill, now)) return false;
+                if (!beginSkillCooldown(player, skill, now)) return false;
                 player.heal(isBalanced(player) ? 6.0F : 10.0F);
             }
             case INVISIBILITY -> {
@@ -325,7 +325,7 @@ public final class SkillRuntime {
         if (state.rewindSnapshot != null && now <= state.rewindUntil
                 && skillData.canActivate(SkillType.REWIND, now)) {
             if (!beginAutomaticCooldown(player, SkillType.REWIND, now)) return false;
-            state.rewindSnapshot.restorePosition(player);
+            state.rewindSnapshot.restoreAuto(player);
             state.rewindSnapshot = null;
             state.rewindUntil = 0L;
             state.autoInvulnerableUntil = now + (isBalanced(player) ? 20L : 30L);
@@ -335,7 +335,9 @@ public final class SkillRuntime {
         // Automatic Heal restores half of its normal 10 health points.
         if (skillData.canActivate(SkillType.HEAL, now)
                 && beginAutomaticCooldown(player, SkillType.HEAL, now)) {
-            player.heal((isBalanced(player) ? 6.0F : 10.0F) / 2.0F);
+            // Balanced mode trades some emergency strength for the doubled cooldown.
+            // Overpowered mode keeps the full normal heal; only its cooldown is extended.
+            player.heal(isBalanced(player) ? 3.0F : 10.0F);
             return true;
         }
         return false;
@@ -502,6 +504,11 @@ public final class SkillRuntime {
             player.teleportTo(x, y, z);
             player.setYRot(yaw);
             player.setXRot(pitch);
+        }
+
+        void restoreAuto(ServerPlayer player) {
+            restorePosition(player);
+            player.setHealth(Math.max(1.0F, Math.min(health * 0.5F, player.getMaxHealth())));
         }
 
         void restore(ServerPlayer player) {
