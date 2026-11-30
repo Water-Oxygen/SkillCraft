@@ -11,6 +11,7 @@ import com.wateroxygen.skillcraft.item.SkillItems;
 import com.wateroxygen.skillcraft.network.SkillHudPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -72,7 +73,7 @@ public final class SkillRuntime {
 
     public static void toggleNoCooldown(ServerPlayer player) {
         PlayerSkillData playerData = data(player);
-        if (!playerData.noCooldown() && !player.level().getServer().getPlayerList().isOp(player.getGameProfile())) {
+        if (!playerData.noCooldown() && !player.level().getServer().getPlayerList().isOp(player.nameAndId())) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                 "SkillCraft：无冷却模式仅能在开启作弊或拥有管理员权限的世界中使用"));
             return;
