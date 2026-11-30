@@ -395,7 +395,7 @@ public final class SkillRuntime {
         long now = player.level().getGameTime();
         TimedState state = timed(player);
         PlayerSkillData data = data(player);
-        if (data.noCooldown() && !player.level().getServer().getPlayerList().isOp(player.getGameProfile())) {
+        if (data.noCooldown() && !player.level().getServer().getPlayerList().isOp(player.nameAndId())) {
             data.setNoCooldown(false);
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                 "SkillCraft：当前世界未启用作弊权限，无冷却模式已自动关闭"));
