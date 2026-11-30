@@ -10,10 +10,13 @@ import java.util.UUID;
 import com.wateroxygen.skillcraft.item.SkillItems;
 import com.wateroxygen.skillcraft.network.SkillHudPayload;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -65,6 +68,7 @@ public final class SkillRuntime {
 
     public static void ensureFlightWing(ServerPlayer player) {
         if (!isEnabled(player, SkillType.FLIGHT_WING)) return;
+        if (player.getOffhandItem().is(SkillItems.FLIGHT_WING)) return;
         for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.is(SkillItems.FLIGHT_WING)) return;
         }
@@ -136,8 +140,109 @@ public final class SkillRuntime {
                 state.rewindSnapshot = RewindSnapshot.capture(player);
                 state.rewindUntil = now + 600L;
             }
-            case FLIGHT_WING -> state.flightActive = !state.flightActive;
+            case FLIGHT_WING -> {
+                if (state.flightActive) {
+                    stopFlight(player, state);
+                } else if (!startFlight(player, state)) {
+                    return false;
+                }
+            }
         }
+        return true;
+    }
+
+    private static boolean startFlight(ServerPlayer player, TimedState state) {
+        if (!isEnabled(player, SkillType.FLIGHT_WING) || !data(player).hasFlightEnergy()) return false;
+        ItemStack currentOffhand = player.getOffhandItem();
+        state.stowedOffhand = ItemStack.EMPTY;
+        state.stowedOffhandSlot = -1;
+        state.stowedInMainHand = false;
+
+        if (!currentOffhand.isEmpty()) {
+            List<ItemStack> inventory = player.getInventory().getNonEquipmentItems();
+            int emptySlot = -1;
+            for (int i = 0; i < inventory.size(); i++) {
+                if (inventory.get(i).isEmpty()) {
+                    emptySlot = i;
+                    break;
+                }
+            }
+            if (emptySlot >= 0) {
+                state.stowedOffhand = currentOffhand.copy();
+                state.stowedOffhandSlot = emptySlot;
+                player.getInventory().setItem(emptySlot, state.stowedOffhand.copy());
+                player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            } else if (player.getMainHandItem().isEmpty()) {
+                state.stowedOffhand = currentOffhand.copy();
+                state.stowedInMainHand = true;
+                player.setItemSlot(EquipmentSlot.MAINHAND, state.stowedOffhand.copy());
+                player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            } else {
+                return false;
+            }
+        }
+
+        player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(SkillItems.FLIGHT_WING.get()));
+        state.flightActive = true;
+        state.flightJump = false;
+        state.flightForward = false;
+        state.flightBackward = false;
+        state.flightLeft = false;
+        state.flightRight = false;
+        state.dashTicks = 0;
+        return true;
+    }
+
+    private static void stopFlight(ServerPlayer player, TimedState state) {
+        state.flightActive = false;
+        state.flightJump = false;
+        state.flightForward = false;
+        state.flightBackward = false;
+        state.flightLeft = false;
+        state.flightRight = false;
+        state.dashTicks = 0;
+
+        if (player.getOffhandItem().is(SkillItems.FLIGHT_WING)) {
+            player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        }
+        if (!state.stowedOffhand.isEmpty()) {
+            ItemStack restore = state.stowedOffhand.copy();
+            if (state.stowedOffhandSlot >= 0) {
+                ItemStack slotStack = player.getInventory().getItem(state.stowedOffhandSlot);
+                if (ItemStack.isSameItemSameComponents(slotStack, restore)) {
+                    player.getInventory().setItem(state.stowedOffhandSlot, ItemStack.EMPTY);
+                } else if (!player.getInventory().add(restore.copy())) {
+                    player.setItemSlot(EquipmentSlot.OFFHAND, restore);
+                    clearStowed(state);
+                    return;
+                }
+            } else if (state.stowedInMainHand) {
+                ItemStack main = player.getMainHandItem();
+                if (ItemStack.isSameItemSameComponents(main, restore)) {
+                    player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                } else if (!player.getInventory().add(restore.copy())) {
+                    player.setItemSlot(EquipmentSlot.OFFHAND, restore);
+                    clearStowed(state);
+                    return;
+                }
+            }
+            player.setItemSlot(EquipmentSlot.OFFHAND, restore);
+        }
+        clearStowed(state);
+    }
+
+    private static void clearStowed(TimedState state) {
+        state.stowedOffhand = ItemStack.EMPTY;
+        state.stowedOffhandSlot = -1;
+        state.stowedInMainHand = false;
+    }
+
+    public static boolean dashFlight(ServerPlayer player) {
+        TimedState state = timed(player);
+        if (!isFlightActive(player) || state.dashTicks > 0) return false;
+        if (!data(player).consumeFlightEnergy(5.0F, player.level().getGameTime())) return false;
+        state.dashVelocity = player.getLookAngle().normalize().scale(1.4);
+        state.dashTicks = 13;
         return true;
     }
 
@@ -186,9 +291,15 @@ public final class SkillRuntime {
 
         boolean hasFlightInput = state.flightJump || state.flightForward || state.flightBackward
             || state.flightLeft || state.flightRight;
-        boolean poweredFlight = isFlightActive(player) && hasFlightInput && data.hasFlightEnergy();
+        boolean poweredFlight = isFlightActive(player) && data.hasFlightEnergy();
         data.tickFlightEnergy(now, poweredFlight);
-        if (isFlightActive(player) && data.hasFlightEnergy()) {
+        if (isFlightActive(player) && !data.hasFlightEnergy()) {
+            stopFlight(player, state);
+        }
+        if (state.dashTicks > 0 && isFlightActive(player)) {
+            player.setDeltaMovement(state.dashVelocity);
+            state.dashTicks--;
+        } else if (isFlightActive(player) && data.hasFlightEnergy()) {
             float yaw = player.getYRot() * ((float) Math.PI / 180.0F);
             Vec3 forward = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
             Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
@@ -197,14 +308,20 @@ public final class SkillRuntime {
             if (state.flightBackward) input = input.subtract(forward);
             if (state.flightRight) input = input.add(right);
             if (state.flightLeft) input = input.subtract(right);
-            if (input.lengthSqr() > 1.0E-5) input = input.normalize().scale(0.12);
+            if (input.lengthSqr() > 1.0E-5) input = input.normalize().scale(0.18);
 
             Vec3 velocity = player.getDeltaMovement();
             Vec3 horizontal = new Vec3(velocity.x * 0.82 + input.x, 0.0, velocity.z * 0.82 + input.z);
-            if (horizontal.length() > 0.38) horizontal = horizontal.normalize().scale(0.38);
+            double maxHorizontal = 0.62; // approximately 2.2x sprint movement
+            if (horizontal.length() > maxHorizontal) horizontal = horizontal.normalize().scale(maxHorizontal);
             // WASD remains available during descent; only holding jump applies lift.
-            double vertical = state.flightJump ? Math.min(0.12, velocity.y + 0.09) : velocity.y;
+            double vertical = state.flightJump ? Math.min(0.18, velocity.y + 0.12) : velocity.y;
             player.setDeltaMovement(horizontal.x, vertical, horizontal.z);
+            if (state.flightJump && player.level() instanceof ServerLevel serverLevel && now % 2L == 0L) {
+                serverLevel.sendParticles(ParticleTypes.DAMAGE_INDICATOR,
+                    player.getX(), player.getY() + 0.15, player.getZ(),
+                    3, 0.22, 0.08, 0.22, 0.01);
+            }
         }
 
         // Store settings, cooldown deadlines, and energy on the player itself.
@@ -257,6 +374,11 @@ public final class SkillRuntime {
         boolean flightBackward;
         boolean flightLeft;
         boolean flightRight;
+        ItemStack stowedOffhand = ItemStack.EMPTY;
+        int stowedOffhandSlot = -1;
+        boolean stowedInMainHand;
+        int dashTicks;
+        Vec3 dashVelocity = Vec3.ZERO;
         RewindSnapshot rewindSnapshot;
     }
 
