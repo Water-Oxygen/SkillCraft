@@ -22,6 +22,14 @@ public final class SkillNetwork {
         if (!(context.player() instanceof ServerPlayer player)) return;
         String[] parts = payload.action().split(":", 2);
         if (parts.length != 2) return;
+        if (parts[0].equals("mode")) {
+            if (parts[1].equals("toggle")) {
+                SkillRuntime.setSkillMode(player,
+                    SkillRuntime.skillMode(player) == com.wateroxygen.skillcraft.skill.SkillMode.BALANCED
+                        ? "overpowered" : "balanced");
+            }
+            return;
+        }
         final SkillType skill;
         try {
             skill = SkillType.byId(parts[1]);
