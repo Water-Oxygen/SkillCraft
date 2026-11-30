@@ -17,7 +17,7 @@ public final class PlayerSkillData {
     public static final float MAX_FLIGHT_ENERGY = 8.0F;
     private static final float FLIGHT_DRAIN_PER_TICK = 1.0F / 20.0F;
     private static final float FLIGHT_REGEN_PER_TICK = 0.4F / 20.0F;
-    private static final long REGEN_DELAY_TICKS = 100L;
+    private static final long REGEN_DELAY_TICKS = 50L;
 
     private final Map<SkillType, Boolean> enabled = new EnumMap<>(SkillType.class);
     private final Map<SkillType, Long> cooldownEndsAt = new EnumMap<>(SkillType.class);
@@ -77,6 +77,14 @@ public final class PlayerSkillData {
 
     public boolean hasFlightEnergy() {
         return flightEnergy > 0.0F;
+    }
+
+    public boolean consumeFlightEnergy(float amount, long gameTime) {
+        if (!Float.isFinite(amount) || amount < 0.0F || flightEnergy + 1.0E-5F < amount) return false;
+        flightEnergy = Math.max(0.0F, flightEnergy - amount);
+        lastFlightUseTick = gameTime;
+        lastFlightTick = gameTime;
+        return true;
     }
 
     /**
