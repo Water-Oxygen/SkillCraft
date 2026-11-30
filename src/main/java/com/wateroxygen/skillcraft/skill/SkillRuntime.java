@@ -110,10 +110,18 @@ public final class SkillRuntime {
         switch (skill) {
             case DODGE -> {
                 if (!data.beginCooldown(skill, now)) return false;
-                Vec3 look = player.getLookAngle();
-                Vec3 impulse = new Vec3(-look.x, 0.18, -look.z).normalize().scale(1.05);
-                player.setDeltaMovement(player.getDeltaMovement().add(impulse));
-                state.dodgeUntil = now + 30L;
+                Vec3 forward = new Vec3(-Math.sin(player.getYRot() * Math.PI / 180.0), 0.0,
+                    Math.cos(player.getYRot() * Math.PI / 180.0));
+                Vec3 right = new Vec3(forward.z, 0.0, -forward.x);
+                Vec3 direction = Vec3.ZERO;
+                if (state.moveForward) direction = direction.add(forward);
+                if (state.moveBackward) direction = direction.subtract(forward);
+                if (state.moveRight) direction = direction.add(right);
+                if (state.moveLeft) direction = direction.subtract(right);
+                if (direction.lengthSqr() < 1.0E-5) direction = forward;
+                direction = direction.normalize();
+                player.setDeltaMovement(player.getDeltaMovement().add(direction.scale(1.05)).add(0.0, 0.18, 0.0));
+                state.dodgeUntil = now + 36L;
             }
             case HEAL -> {
                 if (!data.beginCooldown(skill, now)) return false;
@@ -244,7 +252,47 @@ public final class SkillRuntime {
     }
 
     public static boolean isDodging(ServerPlayer player) {
-        return timed(player).dodgeUntil > player.level().getGameTime();
+        TimedState state = timed(player);
+        return state.dodgeUntil > player.level().getGameTime() || state.autoInvulnerableUntil > player.level().getGameTime();
+    }
+
+    /** Called when a hit is actually avoided during a manually activated dodge. */
+    public static void onDodgeSuccess(ServerPlayer player) {
+        TimedState state = timed(player);
+        state.dodgeStrengthUntil = player.level().getGameTime() + 240L;
+        player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 240, 2, false, false, true));
+    }
+
+    /**
+     * Handles lethal incoming damage. Only Heal and a live Rewind marker may
+     * trigger automatically; all other skills remain manual-only.
+     */
+    public static boolean tryAutoSave(ServerPlayer player, float incomingDamage) {
+        if (!Float.isFinite(incomingDamage) || incomingDamage <= 0.0F) return false;
+        if (incomingDamage < player.getHealth() + player.getAbsorptionAmount()) return false;
+
+        long now = player.level().getGameTime();
+        PlayerSkillData skillData = data(player);
+        TimedState state = timed(player);
+
+        // A marked Rewind takes priority and restores position only: no health or effects.
+        if (state.rewindSnapshot != null && now <= state.rewindUntil
+                && skillData.canActivate(SkillType.REWIND, now)) {
+            if (!skillData.beginCooldown(SkillType.REWIND, now, 2)) return false;
+            state.rewindSnapshot.restorePosition(player);
+            state.rewindSnapshot = null;
+            state.rewindUntil = 0L;
+            state.autoInvulnerableUntil = now + 30L;
+            return true;
+        }
+
+        // Automatic Heal restores half of its normal 10 health points.
+        if (skillData.canActivate(SkillType.HEAL, now)
+                && skillData.beginCooldown(SkillType.HEAL, now, 2)) {
+            player.heal(5.0F);
+            return true;
+        }
+        return false;
     }
 
     public static boolean isFlightActive(ServerPlayer player) {
@@ -265,7 +313,18 @@ public final class SkillRuntime {
             state.flightRight = false;
             return;
         }
-        state.flightJump = jump;
+        state.moveForward = forward;
+        state.moveBackward = backward;
+        state.moveLeft = left;
+        state.moveRight = right;
+        state.flightJump = isFlightActive(player) && jump;
+        if (!isFlightActive(player)) {
+            state.flightForward = false;
+            state.flightBackward = false;
+            state.flightLeft = false;
+            state.flightRight = false;
+            return;
+        }
         state.flightForward = forward;
         state.flightBackward = backward;
         state.flightLeft = left;
@@ -277,6 +336,9 @@ public final class SkillRuntime {
         TimedState state = timed(player);
         PlayerSkillData data = data(player);
 
+        if (state.dodgeStrengthUntil > 0 && now >= state.dodgeStrengthUntil) {
+            state.dodgeStrengthUntil = 0L;
+        }
         if (state.invisibilityUntil > 0 && now >= state.invisibilityUntil) {
             clearInvisibility(player);
             state.invisibilityUntil = 0;
@@ -345,6 +407,10 @@ public final class SkillRuntime {
             clearInvisibility(player);
             state.invisibilityUntil = 0;
         }
+        if (state.dodgeStrengthUntil > 0L) {
+            player.removeEffect(MobEffects.STRENGTH);
+            state.dodgeStrengthUntil = 0L;
+        }
     }
 
     public static void onMobKilled(ServerPlayer player) {
@@ -361,6 +427,12 @@ public final class SkillRuntime {
 
     private static final class TimedState {
         long dodgeUntil;
+        long dodgeStrengthUntil;
+        long autoInvulnerableUntil;
+        boolean moveForward;
+        boolean moveBackward;
+        boolean moveLeft;
+        boolean moveRight;
         long invisibilityUntil;
         long rewindUntil;
         boolean flightActive;
@@ -377,15 +449,24 @@ public final class SkillRuntime {
         RewindSnapshot rewindSnapshot;
     }
 
-    private record RewindSnapshot(float health, List<MobEffectInstance> effects) {
+    private record RewindSnapshot(float health, List<MobEffectInstance> effects,
+                                  double x, double y, double z, float yaw, float pitch) {
         static RewindSnapshot capture(ServerPlayer player) {
             Collection<MobEffectInstance> active = player.getActiveEffects();
             List<MobEffectInstance> copy = new ArrayList<>(active.size());
             for (MobEffectInstance effect : active) copy.add(new MobEffectInstance(effect));
-            return new RewindSnapshot(player.getHealth(), copy);
+            return new RewindSnapshot(player.getHealth(), copy, player.getX(), player.getY(),
+                player.getZ(), player.getYRot(), player.getXRot());
+        }
+
+        void restorePosition(ServerPlayer player) {
+            player.teleportTo(x, y, z);
+            player.setYRot(yaw);
+            player.setXRot(pitch);
         }
 
         void restore(ServerPlayer player) {
+            restorePosition(player);
             player.setHealth(Math.min(health, player.getMaxHealth()));
             player.removeAllEffects();
             for (MobEffectInstance effect : effects) {
