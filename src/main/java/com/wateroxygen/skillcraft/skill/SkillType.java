@@ -1,16 +1,18 @@
 package com.wateroxygen.skillcraft.skill;
 
 /**
- * Authoritative definitions for the six player abilities.
+ * Authoritative definitions for the eight player abilities.
  * Durations and cooldowns are expressed in game ticks (20 ticks = 1 second).
  */
 public enum SkillType {
-    DODGE("dodge", 240, 0),
+    DODGE("dodge", 300, 0),
     FLIGHT_WING("flight_wing", 0, 0),
     HEAL("heal", 360, 0),
     INVISIBILITY("invisibility", 500, 200),
     SHIELD("shield", 700, 600),
-    REWIND("rewind", 900, 600);
+    REWIND("rewind", 900, 600),
+    THUNDER("thunder", 2400, 600),
+    TELEPORT("teleport", 1900, 120);
 
     private final String id;
     private final int cooldownTicks;
