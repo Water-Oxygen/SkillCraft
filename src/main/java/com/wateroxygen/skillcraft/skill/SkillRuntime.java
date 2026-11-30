@@ -181,7 +181,7 @@ public final class SkillRuntime {
                 }
             }
             case SHIELD -> {
-                if (!data.beginCooldown(skill, now)) return false;
+                if (!beginSkillCooldown(player, skill, now)) return false;
                 player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION,
                     isBalanced(player) ? 300 : 600, isBalanced(player) ? 1 : 3, false, true, true));
             }
