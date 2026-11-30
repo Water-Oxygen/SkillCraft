@@ -24,7 +24,11 @@ public final class SkillSettingsScreen extends Screen {
             Component.literal("Switch Balance / Overpowered Mode"),
             button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("mode:toggle"))
         ).bounds(left, top, buttonWidth, 20).build());
-        int row = 1;
+        addRenderableWidget(Button.builder(
+            Component.literal("Toggle No Cooldown Mode"),
+            button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("cooldown:toggle"))
+        ).bounds(left, top + 25, buttonWidth, 20).build());
+        int row = 2;
         for (SkillType skill : SkillType.values()) {
             final String id = skill.id();
             addRenderableWidget(Button.builder(
