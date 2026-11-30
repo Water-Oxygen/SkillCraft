@@ -98,14 +98,15 @@ public final class PlayerSkillData {
     }
 
     public float flightEnergy() {
-        return flightEnergy;
+        return noCooldown ? 999.0F : flightEnergy;
     }
 
     public boolean hasFlightEnergy() {
-        return flightEnergy > 0.0F;
+        return noCooldown || flightEnergy > 0.0F;
     }
 
     public boolean consumeFlightEnergy(float amount, long gameTime) {
+        if (noCooldown) return true;
         if (!Float.isFinite(amount) || amount < 0.0F || flightEnergy + 1.0E-5F < amount) return false;
         flightEnergy = Math.max(0.0F, flightEnergy - amount);
         lastFlightUseTick = gameTime;
@@ -118,6 +119,7 @@ public final class PlayerSkillData {
      * player has enough energy to keep using powered flight for this tick.
      */
     public boolean tickFlightEnergy(long gameTime, boolean usingPoweredFlight) {
+        if (noCooldown) return true;
         if (usingPoweredFlight) {
             lastFlightTick = gameTime;
             lastFlightUseTick = gameTime;
