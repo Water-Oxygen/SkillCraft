@@ -72,7 +72,7 @@ public final class SkillRuntime {
 
     public static void toggleNoCooldown(ServerPlayer player) {
         PlayerSkillData playerData = data(player);
-        if (!playerData.noCooldown() && !player.hasPermissions(2)) {
+        if (!playerData.noCooldown() && !player.getServer().getPlayerList().isOp(player.getGameProfile())) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                 "SkillCraft：无冷却模式仅能在开启作弊或拥有管理员权限的世界中使用"));
             return;
