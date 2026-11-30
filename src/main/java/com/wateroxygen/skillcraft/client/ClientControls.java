@@ -78,9 +78,6 @@ public final class ClientControls {
                     var pos = blockHit.getBlockPos();
                     ClientPacketDistributor.sendToServer(new SkillActionPayload(
                         "teleport:" + pos.getX() + "," + pos.getY() + "," + pos.getZ()));
-                } else {
-                    minecraft.player.displayClientMessage(
-                        net.minecraft.network.chat.Component.literal("传送：请瞄准 50×50 范围内可见的方块"), true);
                 }
             }
             if (SETTINGS.consumeClick()) {
