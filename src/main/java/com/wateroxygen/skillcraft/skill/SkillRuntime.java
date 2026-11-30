@@ -555,6 +555,26 @@ public final class SkillRuntime {
         data(player).halveRemainingCooldown(SkillType.INVISIBILITY, player.level().getGameTime());
     }
 
+    /** Releases transient entities and equipment state when a player disconnects. */
+    public static void onPlayerLogout(ServerPlayer player) {
+        TimedState state = TIMED.remove(player.getUUID());
+        if (state != null) {
+            clearThunderZone(state);
+            if (state.flightActive || !state.stowedOffhand.isEmpty()) stopFlight(player, state);
+        }
+        PlayerSkillData playerData = DATA.remove(player.getUUID());
+        if (playerData != null) player.getPersistentData().put("skillcraft", playerData.save());
+    }
+
+    /** Death/respawn must not carry active casts or a field's movement modifiers into the new player entity. */
+    public static void onPlayerRespawn(ServerPlayer player) {
+        TimedState state = TIMED.remove(player.getUUID());
+        if (state != null) {
+            clearThunderZone(state);
+            if (state.flightActive || !state.stowedOffhand.isEmpty()) stopFlight(player, state);
+        }
+    }
+
     private static void clearInvisibility(ServerPlayer player) {
         player.removeEffect(MobEffects.INVISIBILITY);
         AttributeInstance movement = player.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -632,10 +652,10 @@ public final class SkillRuntime {
         boolean damageTick = now >= zone.nextDamageTick;
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area)) {
             if (target instanceof ServerPlayer playerTarget) {
-                playerTarget.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 40, 2, false, false, true));
-                playerTarget.addEffect(new MobEffectInstance(MobEffects.SPEED, 40, 2, false, false, true));
-                playerTarget.addEffect(new MobEffectInstance(MobEffects.HASTE, 40, 2, false, false, true));
-                playerTarget.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 40, 1, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 2, 2, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.SPEED, 2, 2, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.HASTE, 2, 2, false, false, true));
+                playerTarget.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 2, 1, false, false, true));
                 continue;
             }
             inside.add(target.getUUID());
@@ -645,7 +665,7 @@ public final class SkillRuntime {
                 movement.addOrUpdateTransientModifier(new AttributeModifier(
                     zone.slowModifierId, -0.80, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             }
-            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0, false, false, true));
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 2, 0, false, false, true));
             if (damageTick) target.hurt(level.damageSources().magic(), 4.0F);
         }
         for (var entry : new ArrayList<>(zone.slowedEntities.entrySet())) {
@@ -707,7 +727,14 @@ public final class SkillRuntime {
     }
 
     private static void tickTeleport(ServerPlayer player, TimedState state, long now) {
-        if (state.teleportCastUntil <= 0L) return;
+        if (state.teleportCastUntil <= 0L) {
+            if (state.teleportRecoveryUntil > now && now % 5L == 0L
+                    && player.level() instanceof ServerLevel recoveryLevel) {
+                recoveryLevel.sendParticles(ParticleTypes.PORTAL, player.getX(), player.getY() + 1.0,
+                    player.getZ(), 3, 0.25, 0.35, 0.25, 0.04);
+            }
+            return;
+        }
         if (now < state.teleportCastUntil) {
             if (now % 5L == 0L && player.level() instanceof ServerLevel level && state.teleportTarget != null) {
                 level.sendParticles(ParticleTypes.PORTAL, player.getX(), player.getY() + 1.0, player.getZ(),
