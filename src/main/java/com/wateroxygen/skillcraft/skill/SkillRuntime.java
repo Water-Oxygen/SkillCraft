@@ -167,7 +167,7 @@ public final class SkillRuntime {
                 player.heal(isBalanced(player) ? 6.0F : 10.0F);
             }
             case INVISIBILITY -> {
-                if (!data.beginCooldown(skill, now)) return false;
+                if (!beginSkillCooldown(player, skill, now)) return false;
                 int invisibilityDuration = isBalanced(player) ? 140 : 200;
                 state.invisibilityUntil = now + invisibilityDuration;
                 player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, invisibilityDuration, 0, false, false, true));
@@ -321,7 +321,7 @@ public final class SkillRuntime {
         PlayerSkillData skillData = data(player);
         TimedState state = timed(player);
 
-        // A marked Rewind takes priority and restores position only: no health or effects.
+        // A marked Rewind takes priority: restore position and half the marked health, but no effects.
         if (state.rewindSnapshot != null && now <= state.rewindUntil
                 && skillData.canActivate(SkillType.REWIND, now)) {
             if (!beginAutomaticCooldown(player, SkillType.REWIND, now)) return false;
@@ -332,7 +332,7 @@ public final class SkillRuntime {
             return true;
         }
 
-        // Automatic Heal restores half of its normal 10 health points.
+        // Automatic Heal doubles its cooldown. Balanced mode restores half; Overpowered keeps the full heal.
         if (skillData.canActivate(SkillType.HEAL, now)
                 && beginAutomaticCooldown(player, SkillType.HEAL, now)) {
             // Balanced mode trades some emergency strength for the doubled cooldown.
