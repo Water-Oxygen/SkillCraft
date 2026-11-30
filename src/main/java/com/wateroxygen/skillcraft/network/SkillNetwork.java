@@ -31,6 +31,9 @@ public final class SkillNetwork {
         switch (parts[0]) {
             case "use" -> SkillRuntime.activate(player, skill);
             case "toggle" -> SkillRuntime.setEnabled(player, skill, !SkillRuntime.isEnabled(player, skill));
+            case "dash" -> {
+                if (skill == SkillType.FLIGHT_WING) SkillRuntime.dashFlight(player);
+            }
             default -> {
                 // Unknown client actions are ignored.
             }
