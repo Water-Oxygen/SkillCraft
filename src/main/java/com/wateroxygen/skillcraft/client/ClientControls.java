@@ -27,8 +27,8 @@ public final class ClientControls {
     private static final KeyMapping SHIELD = new KeyMapping("key.skillcraft.shield", InputConstants.KEY_B, CATEGORY);
     private static final KeyMapping REWIND = new KeyMapping("key.skillcraft.rewind", InputConstants.KEY_N, CATEGORY);
     private static final KeyMapping SETTINGS = new KeyMapping("key.skillcraft.settings", InputConstants.KEY_G, CATEGORY);
+    private static final KeyMapping FLIGHT_DASH = new KeyMapping("key.skillcraft.flight_dash", InputConstants.KEY_R, CATEGORY);
 
-    private static boolean flightToggled;
     private static FlightInputPayload lastFlightInput = new FlightInputPayload(false, false, false, false, false);
 
     private ClientControls() {}
@@ -43,21 +43,24 @@ public final class ClientControls {
         event.register(SHIELD);
         event.register(REWIND);
         event.register(SETTINGS);
+        event.register(FLIGHT_DASH);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ClientControls::onClientTick);
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.level == null) {
-            flightToggled = false;
+            lastFlightInput = new FlightInputPayload(false, false, false, false, false);
             return;
         }
 
         if (minecraft.gui.screen() == null) {
             sendIfPressed(DODGE, "use:dodge");
             if (FLIGHT.consumeClick()) {
-                flightToggled = !flightToggled;
                 ClientPacketDistributor.sendToServer(new SkillActionPayload("use:flight_wing"));
+            }
+            if (FLIGHT_DASH.consumeClick()) {
+                ClientPacketDistributor.sendToServer(new SkillActionPayload("dash:flight_wing"));
             }
             sendIfPressed(HEAL, "use:heal");
             sendIfPressed(INVISIBILITY, "use:invisibility");
@@ -68,16 +71,18 @@ public final class ClientControls {
             }
         }
 
-        if (flightToggled && minecraft.gui.screen() == null) {
-            ClientPacketDistributor.sendToServer(new FlightInputPayload(
+        FlightInputPayload input = minecraft.gui.screen() == null
+            ? new FlightInputPayload(
                 minecraft.options.keyJump.isDown(),
                 minecraft.options.keyUp.isDown(),
                 minecraft.options.keyDown.isDown(),
                 minecraft.options.keyLeft.isDown(),
                 minecraft.options.keyRight.isDown()
-            ));
-        } else if (!flightToggled) {
-            ClientPacketDistributor.sendToServer(new FlightInputPayload(false, false, false, false, false));
+            )
+            : new FlightInputPayload(false, false, false, false, false);
+        if (!input.equals(lastFlightInput)) {
+            ClientPacketDistributor.sendToServer(input);
+            lastFlightInput = input;
         }
     }
 
