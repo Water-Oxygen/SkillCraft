@@ -58,7 +58,7 @@ public final class SkillRuntime {
         }
         if (skill == SkillType.FLIGHT_WING) {
             if (!enabled) {
-                timed(player).flightActive = false;
+                stopFlight(player, timed(player));
                 removeFlightWing(player);
             } else {
                 ensureFlightWing(player);
@@ -207,26 +207,23 @@ public final class SkillRuntime {
         }
         if (!state.stowedOffhand.isEmpty()) {
             ItemStack restore = state.stowedOffhand.copy();
+            boolean restoreToOffhand = true;
             if (state.stowedOffhandSlot >= 0) {
                 ItemStack slotStack = player.getInventory().getItem(state.stowedOffhandSlot);
                 if (ItemStack.isSameItemSameComponents(slotStack, restore)) {
                     player.getInventory().setItem(state.stowedOffhandSlot, ItemStack.EMPTY);
-                } else if (!player.getInventory().add(restore.copy())) {
-                    player.setItemSlot(EquipmentSlot.OFFHAND, restore);
-                    clearStowed(state);
-                    return;
+                } else {
+                    restoreToOffhand = !player.getInventory().add(restore.copy());
                 }
             } else if (state.stowedInMainHand) {
                 ItemStack main = player.getMainHandItem();
                 if (ItemStack.isSameItemSameComponents(main, restore)) {
                     player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-                } else if (!player.getInventory().add(restore.copy())) {
-                    player.setItemSlot(EquipmentSlot.OFFHAND, restore);
-                    clearStowed(state);
-                    return;
+                } else {
+                    restoreToOffhand = !player.getInventory().add(restore.copy());
                 }
             }
-            player.setItemSlot(EquipmentSlot.OFFHAND, restore);
+            if (restoreToOffhand) player.setItemSlot(EquipmentSlot.OFFHAND, restore);
         }
         clearStowed(state);
     }
