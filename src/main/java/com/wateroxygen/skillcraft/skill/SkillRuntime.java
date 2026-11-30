@@ -60,10 +60,23 @@ public final class SkillRuntime {
             data(player).setSkillMode(SkillMode.byId(modeId));
             player.getPersistentData().put("skillcraft", data(player).save());
             String label = data(player).skillMode() == SkillMode.BALANCED ? "平衡版" : "超标版";
-            player.displayClientMessage(net.minecraft.network.chat.Component.literal("SkillCraft：已切换为" + label), true);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("SkillCraft：已切换为" + label));
         } catch (IllegalArgumentException ignored) {
             // Ignore unsupported mode identifiers from clients.
         }
+    }
+
+    public static boolean noCooldown(ServerPlayer player) {
+        return data(player).noCooldown();
+    }
+
+    public static void toggleNoCooldown(ServerPlayer player) {
+        PlayerSkillData playerData = data(player);
+        playerData.setNoCooldown(!playerData.noCooldown());
+        player.getPersistentData().put("skillcraft", playerData.save());
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+            "SkillCraft：无冷却模式已" + (playerData.noCooldown() ? "开启" : "关闭")
+            + "（飞行能量消耗仍然生效）"));
     }
 
     private static boolean isBalanced(ServerPlayer player) {
@@ -430,7 +443,8 @@ public final class SkillRuntime {
     }
 
     private static String buildHudStatus(ServerPlayer player, PlayerSkillData data, long now) {
-        StringBuilder text = new StringBuilder("SkillCraft [" + (data.skillMode() == SkillMode.BALANCED ? "BALANCED" : "OVERPOWERED") + "]  ");
+        StringBuilder text = new StringBuilder("SkillCraft [" + (data.skillMode() == SkillMode.BALANCED ? "BALANCED" : "OVERPOWERED") + "]"
+            + (data.noCooldown() ? " [NO COOLDOWN]" : "") + "  ");
         for (SkillType skill : SkillType.values()) {
             int remaining = data.remainingCooldownTicks(skill, now);
             if (remaining > 0) {
