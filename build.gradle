@@ -11,6 +11,15 @@ base {
     archivesName = mod_id
 }
 
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
@@ -48,6 +57,10 @@ tasks.register('printBuildInfo') {
     doLast {
         println "Building ${buildInfo.modName.get()} ${buildInfo.modVersion.get()} for Minecraft ${buildInfo.minecraftVersion.get()} / NeoForge ${buildInfo.neoVersion.get()}"
     }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 tasks.withType(JavaCompile).configureEach {

@@ -124,8 +124,10 @@ public final class SkillRuntime {
                 state.dodgeUntil = 0L;
                 state.dodgeBlocksRemaining = 0;
             } else if (skill == SkillType.INVISIBILITY) {
-                clearInvisibility(player, state);
-                state.invisibilityUntil = 0L;
+                if (SkillInvisibilityRules.isActive(state.invisibilityUntil, player.level().getGameTime())) {
+                    clearInvisibility(player, state);
+                    state.invisibilityUntil = 0L;
+                }
             } else if (skill == SkillType.REWIND) {
                 state.rewindSnapshot = null;
                 state.rewindUntil = 0L;
@@ -543,9 +545,9 @@ public final class SkillRuntime {
 
     public static void onPlayerAttack(ServerPlayer player) {
         TimedState state = timed(player);
-        if (state.invisibilityUntil > 0 || player.hasEffect(MobEffects.INVISIBILITY)) {
+        if (SkillInvisibilityRules.isActive(state.invisibilityUntil, player.level().getGameTime())) {
             clearInvisibility(player, state);
-            state.invisibilityUntil = 0;
+            state.invisibilityUntil = 0L;
         }
         if (state.dodgeStrengthUntil > 0L) {
             player.removeEffect(MobEffects.STRENGTH);
@@ -561,6 +563,10 @@ public final class SkillRuntime {
     public static void onPlayerLogout(ServerPlayer player) {
         TimedState state = TIMED.remove(player.getUUID());
         if (state != null) {
+            if (SkillInvisibilityRules.isActive(state.invisibilityUntil, player.level().getGameTime())) {
+                clearInvisibility(player, state);
+                state.invisibilityUntil = 0L;
+            }
             clearThunderZone(state);
             if (state.flightActive || !state.stowedOffhand.isEmpty()) stopFlight(player, state);
         }
@@ -572,6 +578,10 @@ public final class SkillRuntime {
     public static void onPlayerRespawn(ServerPlayer player) {
         TimedState state = TIMED.remove(player.getUUID());
         if (state != null) {
+            if (SkillInvisibilityRules.isActive(state.invisibilityUntil, player.level().getGameTime())) {
+                clearInvisibility(player, state);
+                state.invisibilityUntil = 0L;
+            }
             clearThunderZone(state);
             if (state.flightActive || !state.stowedOffhand.isEmpty()) stopFlight(player, state);
         }
