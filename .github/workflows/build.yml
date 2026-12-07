@@ -36,6 +36,17 @@ jobs:
       - name: Build mod
         run: gradle --no-daemon clean build printBuildInfo
 
+      - name: Verify NeoForge metadata in JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar_file="$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' | head -n 1)"
+          test -n "$jar_file"
+          jar tf "$jar_file" | grep -Fxq 'META-INF/neoforge.mods.toml'
+          unzip -p "$jar_file" META-INF/neoforge.mods.toml | grep -Fq 'modId="skillcraft"'
+          unzip -p "$jar_file" META-INF/neoforge.mods.toml | grep -Fq 'version="0.1.0"'
+          echo "Verified NeoForge metadata in $jar_file"
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
