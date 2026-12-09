@@ -721,9 +721,10 @@ public final class SkillRuntime {
      */
     private static boolean isFriendlyMob(LivingEntity target) {
         if (target instanceof net.minecraft.world.entity.animal.Animal) return true;
-        String id = target.getDescriptionId();
-        return id.contains("villager") || id.contains("horse") || id.contains("donkey")
-            || id.contains("mule") || id.contains("llama") || id.contains("camel");
+        // Match mounts/villagers by class name (Object.getClass is version-independent).
+        String cn = target.getClass().getName();
+        return cn.contains("Villager") || cn.contains("Horse") || cn.contains("Donkey")
+            || cn.contains("Mule") || cn.contains("Llama") || cn.contains("Camel");
     }
 
     private static void clearThunderZone(TimedState state) {
