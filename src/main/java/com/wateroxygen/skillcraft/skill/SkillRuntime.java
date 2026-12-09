@@ -713,14 +713,17 @@ public final class SkillRuntime {
 
     /**
      * Best-effort classification of entities that count as "friendly" and are spared by
-     * Thunder when friendly fire is disabled. Uses broad vanilla categories that are
-     * stable across versions: passive animals (tamed pets), horses (mounts) and villagers.
-     * Hostile monsters fall through and remain valid Thunder targets.
+     * Thunder when friendly fire is disabled. Uses only APIs that are stable across
+     * versions: {@code Animal} covers passive animals and tamed pets, while mounts and
+     * villagers are matched by their entity description id so that package/class renames
+     * (e.g. the 26.x entity refactor) cannot break compilation. Hostile monsters fall
+     * through and remain valid Thunder targets.
      */
     private static boolean isFriendlyMob(LivingEntity target) {
-        return target instanceof net.minecraft.world.entity.animal.Animal
-            || target instanceof net.minecraft.world.entity.animal.horse.AbstractHorse
-            || target instanceof net.minecraft.world.entity.npc.AbstractVillager;
+        if (target instanceof net.minecraft.world.entity.animal.Animal) return true;
+        String id = target.getDescriptionId();
+        return id.contains("villager") || id.contains("horse") || id.contains("donkey")
+            || id.contains("mule") || id.contains("llama") || id.contains("camel");
     }
 
     private static void clearThunderZone(TimedState state) {
