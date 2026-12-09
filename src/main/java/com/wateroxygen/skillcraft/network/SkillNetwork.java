@@ -31,6 +31,10 @@ public final class SkillNetwork {
             SkillRuntime.toggleDodgeVariant(player);
             return;
         }
+        if (parts[0].equals("thunder") && parts[1].equals("friendly_fire")) {
+            SkillRuntime.toggleThunderFriendlyFire(player);
+            return;
+        }
         if (parts[0].equals("teleport")) {
             String[] coordinates = parts[1].split(",", 3);
             if (coordinates.length != 3) return;

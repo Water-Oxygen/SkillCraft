@@ -19,7 +19,7 @@ public final class SkillSettingsScreen extends Screen {
     protected void init() {
         int buttonWidth = 220;
         int left = (this.width - buttonWidth) / 2;
-        int top = Math.max(8, (this.height - 290) / 2);
+        int top = Math.max(8, (this.height - 312) / 2);
         addRenderableWidget(Button.builder(
             Component.literal("Switch Balance / Overpowered Mode"),
             button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("mode:toggle"))
@@ -32,7 +32,11 @@ public final class SkillSettingsScreen extends Screen {
             Component.literal("Switch Dodge Variant (Active / Passive)"),
             button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("dodge:variant"))
         ).bounds(left, top + 44, buttonWidth, 18).build());
-        int row = 3;
+        addRenderableWidget(Button.builder(
+            Component.literal("Toggle Thunder Friendly Fire (OFF by default)"),
+            button -> ClientPacketDistributor.sendToServer(new SkillActionPayload("thunder:friendly_fire"))
+        ).bounds(left, top + 66, buttonWidth, 18).build());
+        int row = 4;
         for (SkillType skill : SkillType.values()) {
             final String id = skill.id();
             addRenderableWidget(Button.builder(

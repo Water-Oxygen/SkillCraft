@@ -76,6 +76,18 @@ public final class SkillRuntime {
         return data(player).noCooldown();
     }
 
+    public static boolean thunderFriendlyFire(ServerPlayer player) {
+        return data(player).thunderFriendlyFire();
+    }
+
+    public static void toggleThunderFriendlyFire(ServerPlayer player) {
+        PlayerSkillData playerData = data(player);
+        playerData.setThunderFriendlyFire(!playerData.thunderFriendlyFire());
+        player.getPersistentData().put("skillcraft", playerData.save());
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+            "SkillCraft：雷罚友军伤害已" + (playerData.thunderFriendlyFire() ? "开启" : "关闭")));
+    }
+
     public static void toggleNoCooldown(ServerPlayer player) {
         PlayerSkillData playerData = data(player);
         if (!playerData.noCooldown() && !player.level().getServer().getPlayerList().isOp(player.nameAndId())) {
@@ -540,6 +552,7 @@ public final class SkillRuntime {
         text.append("Wing ").append(Math.round(data.flightEnergy() * 10.0F) / 10.0F)
             .append(data.noCooldown() ? "/999" : "/8");
         if (isFlightActive(player)) text.append("  ACTIVE");
+        if (data.thunderFriendlyFire()) text.append("  THUNDER-FF:ON");
         return text.toString();
     }
 
@@ -667,6 +680,7 @@ public final class SkillRuntime {
         }
         Set<UUID> inside = new HashSet<>();
         boolean damageTick = now >= zone.nextDamageTick;
+        boolean friendlyFire = data(owner).thunderFriendlyFire();
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area)) {
             if (target instanceof ServerPlayer playerTarget) {
                 playerTarget.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 2, 2, false, false, true));
@@ -675,6 +689,8 @@ public final class SkillRuntime {
                 playerTarget.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 2, 1, false, false, true));
                 continue;
             }
+            // Friendly-fire off: spare pets, mounts, passive animals and villagers.
+            if (!friendlyFire && isFriendlyMob(target)) continue;
             inside.add(target.getUUID());
             zone.slowedEntities.put(target.getUUID(), target);
             AttributeInstance movement = target.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -693,6 +709,18 @@ public final class SkillRuntime {
             }
         }
         if (damageTick) zone.nextDamageTick = now + 20L;
+    }
+
+    /**
+     * Best-effort classification of entities that count as "friendly" and are spared by
+     * Thunder when friendly fire is disabled. Uses broad vanilla categories that are
+     * stable across versions: passive animals (tamed pets), horses (mounts) and villagers.
+     * Hostile monsters fall through and remain valid Thunder targets.
+     */
+    private static boolean isFriendlyMob(LivingEntity target) {
+        return target instanceof net.minecraft.world.entity.animal.Animal
+            || target instanceof net.minecraft.world.entity.animal.horse.AbstractHorse
+            || target instanceof net.minecraft.world.entity.npc.AbstractVillager;
     }
 
     private static void clearThunderZone(TimedState state) {

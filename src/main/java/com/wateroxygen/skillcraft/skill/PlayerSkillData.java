@@ -31,6 +31,9 @@ public final class PlayerSkillData {
     private float dodgeEnergy = MAX_DODGE_ENERGY;
     private long lastDodgeDamageTick = Long.MIN_VALUE;
     private boolean passiveDodge = false;
+    // Off by default: Thunder must not harm the caster's pets, mounts or villagers
+    // unless the player explicitly enables friendly fire.
+    private boolean thunderFriendlyFire = false;
 
     public PlayerSkillData() {
         for (SkillType skill : SkillType.values()) {
@@ -60,6 +63,10 @@ public final class PlayerSkillData {
     public boolean passiveDodge() { return passiveDodge; }
 
     public void setPassiveDodge(boolean value) { passiveDodge = value; }
+
+    public boolean thunderFriendlyFire() { return thunderFriendlyFire; }
+
+    public void setThunderFriendlyFire(boolean value) { thunderFriendlyFire = value; }
 
     public boolean consumeDodgeEnergy(float amount) {
         if (!Float.isFinite(amount) || amount < 0.0F || dodgeEnergy + 1.0E-5F < amount) return false;
@@ -181,6 +188,7 @@ public final class PlayerSkillData {
         tag.putFloat("dodge_energy", dodgeEnergy);
         tag.putLong("last_dodge_damage_tick", lastDodgeDamageTick);
         tag.putBoolean("passive_dodge", passiveDodge);
+        tag.putBoolean("thunder_friendly_fire", thunderFriendlyFire);
         return tag;
     }
 
@@ -200,6 +208,7 @@ public final class PlayerSkillData {
         setDodgeEnergy(tag.getFloatOr("dodge_energy", MAX_DODGE_ENERGY));
         lastDodgeDamageTick = tag.getLongOr("last_dodge_damage_tick", Long.MIN_VALUE);
         passiveDodge = tag.getBooleanOr("passive_dodge", false);
+        thunderFriendlyFire = tag.getBooleanOr("thunder_friendly_fire", false);
     }
 
     public void setDodgeEnergy(float value) {

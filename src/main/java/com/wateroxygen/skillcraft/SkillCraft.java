@@ -54,13 +54,14 @@ public final class SkillCraft {
 
     private void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            SkillRuntime.recordIncomingDamage(player);
-            if (SkillRuntime.tryDodgeBlock(player, event.getAmount(),
-                    "outOfWorld".equals(event.getSource().getMsgId()))) {
+            // 回溯无敌帧优先于闪避：无敌期间不应消耗闪避能量，也不必重复触发闪避判定。
+            if (SkillRuntime.hasAutoRewindInvulnerability(player)) {
                 event.setCanceled(true);
                 return;
             }
-            if (SkillRuntime.hasAutoRewindInvulnerability(player)) {
+            SkillRuntime.recordIncomingDamage(player);
+            if (SkillRuntime.tryDodgeBlock(player, event.getAmount(),
+                    isVoidDamage(event.getSource()))) {
                 event.setCanceled(true);
                 return;
             }
@@ -70,8 +71,34 @@ public final class SkillCraft {
         }
     }
 
+    /**
+     * Void damage is excluded from dodge/auto-save. Newer Minecraft versions renamed the
+     * message id from "outOfWorld" to "out_of_world"; accept both so the guard never silently
+     * stops working after a version bump.
+     */
+    private static boolean isVoidDamage(net.minecraft.world.damagesource.DamageSource source) {
+        String id = source.getMsgId();
+        return "outOfWorld".equals(id) || "out_of_world".equals(id);
+    }
+
+    /**
+     * Resolves the player responsible for a damage source. Depending on the Minecraft
+     * version, {@code getEntity()} may return the attacker directly or the projectile that
+     * delivered the hit, so fall back to the projectile's owner when needed.
+     */
+    private static ServerPlayer resolvePlayerAttacker(net.minecraft.world.damagesource.DamageSource source) {
+        net.minecraft.world.entity.Entity entity = source.getEntity();
+        if (entity instanceof ServerPlayer player) return player;
+        if (entity instanceof net.minecraft.world.entity.projectile.Projectile projectile
+                && projectile.getOwner() instanceof ServerPlayer owner) {
+            return owner;
+        }
+        return null;
+    }
+
     private void onDamagePost(LivingDamageEvent.Post event) {
-        if (event.getSource().getEntity() instanceof ServerPlayer attacker) {
+        ServerPlayer attacker = resolvePlayerAttacker(event.getSource());
+        if (attacker != null) {
             SkillRuntime.onPlayerAttack(attacker);
         }
     }
@@ -104,8 +131,8 @@ public final class SkillCraft {
     }
 
     private void onLivingDeath(LivingDeathEvent event) {
-        if (event.getSource().getEntity() instanceof ServerPlayer attacker
-                && !(event.getEntity() instanceof ServerPlayer)) {
+        ServerPlayer attacker = resolvePlayerAttacker(event.getSource());
+        if (attacker != null && !(event.getEntity() instanceof ServerPlayer)) {
             SkillRuntime.onMobKilled(attacker);
         }
     }
